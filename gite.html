@@ -176,6 +176,30 @@
             color: var(--primary);
             font-weight: 700;
         }
+        .modal-tarifs-container {
+            max-width: 720px;
+        }
+        .modal-tarifs-container .modal-close-btn {
+            background: #f1f5f9;
+            color: #334155;
+            border-color: #e2e8f0;
+        }
+        .btn-tarifs-small {
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: var(--dark);
+            background: #f1f5f9;
+            border: none;
+            padding: 5px 12px;
+            border-radius: 20px;
+            cursor: pointer;
+            margin-left: auto;
+            margin-right: 8px;
+        }
+        .btn-tarifs-small:hover {
+            background: #e2e8f0;
+        }
         .common-spaces-container {
             display: flex;
             flex-direction: column;
@@ -297,7 +321,7 @@
                 <p style="font-size: 0.8rem; color: #94a3b8; margin: 4px 0 16px 0;">
                     Forfait 2 à 7 nuits · serviettes en option (+5 €/pers.)
                 </p>
-                <button type="button" class="btn-tarifs-domaine" onclick="ouvrirFicheLogement('domaine')">Voir la grille tarifaire</button>
+                <button type="button" class="btn-tarifs-domaine" onclick="ouvrirGrilleTarifs('domaine', event)">Voir la grille tarifaire</button>
                 <a href="index.html?logement=domaine#reserver" class="btn btn-hero" style="display: block; text-align: center; width: 100%; background: var(--primary); padding: 11px 18px;">
                     Réserver tout le domaine
                 </a>
@@ -325,6 +349,7 @@
                     </ul>
                     <div class="lodging-actions">
                         <span class="card-click-hint">Voir détails &rarr;</span>
+                        <button type="button" class="btn-tarifs-small" onclick="ouvrirGrilleTarifs('bergerie', event)">Tarifs</button>
                         <a href="index.html?logement=bergerie#reserver" class="btn-book-small" onclick="event.stopPropagation()">Réserver</a>
                     </div>
                 </div>
@@ -348,6 +373,7 @@
                     </ul>
                     <div class="lodging-actions">
                         <span class="card-click-hint">Voir détails &rarr;</span>
+                        <button type="button" class="btn-tarifs-small" onclick="ouvrirGrilleTarifs('ecurie', event)">Tarifs</button>
                         <a href="index.html?logement=ecurie#reserver" class="btn-book-small" onclick="event.stopPropagation()">Réserver</a>
                     </div>
                 </div>
@@ -371,6 +397,7 @@
                     </ul>
                     <div class="lodging-actions">
                         <span class="card-click-hint">Voir détails &rarr;</span>
+                        <button type="button" class="btn-tarifs-small" onclick="ouvrirGrilleTarifs('etable', event)">Tarifs</button>
                         <a href="index.html?logement=etable#reserver" class="btn-book-small" onclick="event.stopPropagation()">Réserver</a>
                     </div>
                 </div>
@@ -394,6 +421,7 @@
                     </ul>
                     <div class="lodging-actions">
                         <span class="card-click-hint">Voir détails &rarr;</span>
+                        <button type="button" class="btn-tarifs-small" onclick="ouvrirGrilleTarifs('pigeonnier', event)">Tarifs</button>
                         <a href="index.html?logement=pigeonnier#reserver" class="btn-book-small" onclick="event.stopPropagation()">Réserver</a>
                     </div>
                 </div>
@@ -417,6 +445,7 @@
                     </ul>
                     <div class="lodging-actions">
                         <span class="card-click-hint">Voir détails &rarr;</span>
+                        <button type="button" class="btn-tarifs-small" onclick="ouvrirGrilleTarifs('grenier', event)">Tarifs</button>
                         <a href="index.html?logement=grenier#reserver" class="btn-book-small" onclick="event.stopPropagation()">Réserver</a>
                     </div>
                 </div>
@@ -425,6 +454,21 @@
         </div>
     </div>
 </section>
+
+<!-- MODALE GRILLE TARIFAIRE SEULE (sans galerie photo) -->
+<div id="modal-tarifs-seuls" class="modal-backdrop" onclick="fermerGrilleTarifsSiExterieur(event)" role="dialog" aria-modal="true" aria-labelledby="tarifs-seuls-titre">
+    <div class="modal-container modal-tarifs-container">
+        <button type="button" class="modal-close-btn" onclick="fermerGrilleTarifs()" title="Fermer" aria-label="Fermer">&times;</button>
+        <div class="modal-body">
+            <h3 id="tarifs-seuls-titre" style="font-family: var(--serif); font-size: 1.6rem; color: var(--dark); margin: 0 48px 6px 0;"></h3>
+            <p id="tarifs-seuls-sous-titre" style="color: #64748b; margin: 0 0 6px 0;"></p>
+            <div id="tarifs-seuls-grille"></div>
+            <div style="margin-top: 22px; text-align: right;">
+                <a id="tarifs-seuls-reserver" href="index.html#reserver" class="btn btn-hero" style="padding: 11px 24px;">Réserver</a>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- MODALE DÉTAILS DU LOGEMENT (VERSION IMMERSIVE) -->
 <div id="modal-logement" class="modal-backdrop" onclick="fermerModalSiExterieur(event)">
@@ -869,8 +913,52 @@ function fermerModalSiExterieur(event) {
     }
 }
 
+// Grille tarifaire seule : n'ouvre jamais la galerie photo
+const TITRES_TARIFS = {
+    domaine: 'Domaine complet',
+    bergerie: 'La Bergerie',
+    ecurie: "L'Écurie",
+    etable: "L'Étable",
+    pigeonnier: 'Le Pigeonnier',
+    grenier: 'Le Grenier'
+};
+
+function ouvrirGrilleTarifs(id, event) {
+    // Empêche le clic de remonter jusqu'à la carte (qui ouvre la fiche avec photos)
+    if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+    const nomTarif = NOMS_TARIFS[id];
+    const tarif = nomTarif && typeof window.obtenirTarifLogement === 'function' ? window.obtenirTarifLogement(nomTarif) : null;
+    if (!tarif || typeof window.genererGrilleTarifsHTML !== 'function') return;
+
+    document.getElementById('tarifs-seuls-titre').textContent = `Tarifs — ${TITRES_TARIFS[id]}`;
+    document.getElementById('tarifs-seuls-sous-titre').textContent = id === 'domaine'
+        ? `Forfait de 2 à 7 nuits pour ${tarif.minimumPersonnes} à ${tarif.maximumPersonnes} personnes`
+        : `Prix total du séjour selon le nombre de nuits et de personnes (${tarif.minimumPersonnes} à ${tarif.maximumPersonnes} pers.)`;
+    // HTML généré uniquement à partir des constantes TARIFS_LOGEMENTS (aucune saisie utilisateur)
+    document.getElementById('tarifs-seuls-grille').innerHTML = window.genererGrilleTarifsHTML(nomTarif);
+    document.getElementById('tarifs-seuls-reserver').href = `index.html?logement=${id}#reserver`;
+
+    document.getElementById('modal-tarifs-seuls').style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+}
+
+function fermerGrilleTarifs() {
+    document.getElementById('modal-tarifs-seuls').style.display = 'none';
+    document.body.style.overflow = 'auto';
+}
+
+function fermerGrilleTarifsSiExterieur(event) {
+    if (event.target.id === 'modal-tarifs-seuls') fermerGrilleTarifs();
+}
+
 document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') fermerModal();
+    if (e.key === 'Escape') {
+        fermerModal();
+        fermerGrilleTarifs();
+    }
 });
 </script>
 <script src="cookies.js"></script>
