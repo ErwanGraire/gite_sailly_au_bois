@@ -1,19 +1,26 @@
-import { db } from './firebase-config.js';
+import { auth, db } from './firebase-config.js';
+import {
+    onAuthStateChanged,
+    signInWithEmailAndPassword,
+    signOut
+} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import {
     collection,
-    deleteDoc,
     doc,
+    getDoc,
     getDocs,
     setDoc,
-    updateDoc
+    writeBatch
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 
-const ADMIN_CREDENTIALS = {
-    email: "admin@gite-sailly.fr",
-    password: "Sailly2024"
-};
+// L'accès admin repose UNIQUEMENT sur Firebase Auth + users/{uid}.role === "admin".
+// Aucune donnée d'identification n'est stockée dans le code. La vraie protection est
+// assurée côté serveur par les règles Firestore (voir firestore.rules).
+const COLLECTION_DISPONIBILITES = 'disponibilites';
 
 let statutFiltreActif = 'en-attente';
+let sessionAdminValidee = false;
+let usersAdmin = [];
 let dernierEnvoiEmailAdmin = 0;
 const DELAI_ENTRE_EMAILS_ADMIN = 5000;
 let reservationsAdmin = [];
@@ -31,6 +38,49 @@ async function chargerReservationsFirestore() {
 async function enregistrerReservationFirestore(reservation) {
     const { id, ...donnees } = reservation;
     await setDoc(doc(db, 'reservations', id), donnees);
+}
+
+// Copie publique (sans données personnelles) d'une réservation, lue par le calendrier client
+function creneauPublic(reservation) {
+    return {
+        logement: typeof reservation.logement === 'string' ? reservation.logement : 'Domaine complet',
+        dateArrivee: reservation.dateArrivee,
+        dateDepart: reservation.dateDepart,
+        statut: reservation.statut
+    };
+}
+
+// Met la collection publique "disponibilites" en cohérence avec "reservations" :
+// crée les créneaux manquants (anciennes réservations), corrige les statuts, supprime les orphelins.
+async function synchroniserDisponibilites() {
+    const snapshot = await getDocs(collection(db, COLLECTION_DISPONIBILITES));
+    const existants = new Map(snapshot.docs.map(d => [d.id, d.data()]));
+    const operations = [];
+
+    reservationsAdmin.forEach(res => {
+        if (!estDateISOValide(res.dateArrivee) || !estDateISOValide(res.dateDepart)) return;
+        const attendu = creneauPublic(res);
+        const actuel = existants.get(res.id);
+        if (!actuel || ['logement', 'dateArrivee', 'dateDepart', 'statut'].some(cle => actuel[cle] !== attendu[cle])) {
+            operations.push(batch => batch.set(doc(db, COLLECTION_DISPONIBILITES, res.id), attendu));
+        }
+        existants.delete(res.id);
+    });
+    existants.forEach((_, id) => {
+        operations.push(batch => batch.delete(doc(db, COLLECTION_DISPONIBILITES, id)));
+    });
+
+    for (let i = 0; i < operations.length; i += 400) {
+        const batch = writeBatch(db);
+        operations.slice(i, i + 400).forEach(op => op(batch));
+        await batch.commit();
+    }
+}
+
+async function chargerUtilisateursFirestore() {
+    const snapshot = await getDocs(collection(db, 'users'));
+    usersAdmin = snapshot.docs.map(userDoc => ({ ...userDoc.data(), uid: userDoc.id }));
+    return usersAdmin;
 }
 
 function afficherErreurChargementReservations(error) {
@@ -75,42 +125,109 @@ function lireReservationsAdmin() {
     return reservationsAdmin;
 }
 
-// 1. GESTION DE SESSION
-function verifierSessionAdmin() {
-    const resultatSession = lireStockageSecurise('sessionAdminActive');
-    const isAuth = resultatSession.ok && resultatSession.valeur === 'true';
-    const overlay = document.getElementById('admin-login-overlay');
-
-    if (isAuth) {
-        if (overlay) overlay.style.display = 'none';
-        chargerDonneesAdmin();
-    }
+// 1. GESTION DE SESSION (Firebase Auth + rôle Firestore, rien en localStorage)
+async function estCompteAdmin(user) {
+    if (!user) return false;
+    const userSnap = await getDoc(doc(db, 'users', user.uid));
+    return userSnap.exists() && userSnap.data().role === 'admin';
 }
 
-function tentativeConnexionAdmin() {
-    const emailSaisi = document.getElementById('admin-email').value.trim();
-    const passSaisi = document.getElementById('admin-password').value.trim();
-    const errorMsg = document.getElementById('admin-error');
+function afficherOverlayConnexion(visible) {
+    const overlay = document.getElementById('admin-login-overlay');
+    if (overlay) overlay.style.display = visible ? 'flex' : 'none';
+}
 
-    if (emailSaisi === ADMIN_CREDENTIALS.email && passSaisi === ADMIN_CREDENTIALS.password) {
-        if (!ecrireStockageSecurise('sessionAdminActive', 'true')) {
-            errorMsg.textContent = 'Le stockage local est indisponible dans ce navigateur.';
-            errorMsg.style.display = 'block';
+function viderTableauxAdmin() {
+    reservationsAdmin = [];
+    usersAdmin = [];
+    window.reservationsData = [];
+    const resBody = document.getElementById('admin-res-body');
+    const usersBody = document.getElementById('admin-users-body');
+    const calendar = document.getElementById('calendar-container');
+    if (resBody) resBody.replaceChildren();
+    if (usersBody) usersBody.replaceChildren();
+    if (calendar) calendar.replaceChildren();
+}
+
+function verifierSessionAdmin() {
+    // Ancienne clé de session locale : supprimée, elle ne donne plus aucun accès
+    supprimerStockageSecurise('sessionAdminActive');
+    afficherOverlayConnexion(true);
+
+    onAuthStateChanged(auth, async user => {
+        if (!user) {
+            sessionAdminValidee = false;
+            viderTableauxAdmin();
+            afficherOverlayConnexion(true);
             return;
         }
-        document.getElementById('admin-login-overlay').style.display = 'none';
-        chargerDonneesAdmin();
-    } else {
+        try {
+            if (await estCompteAdmin(user)) {
+                if (!sessionAdminValidee) {
+                    sessionAdminValidee = true;
+                    afficherOverlayConnexion(false);
+                    await chargerDonneesAdmin({ synchroniser: true });
+                }
+            } else {
+                sessionAdminValidee = false;
+                viderTableauxAdmin();
+                afficherOverlayConnexion(true);
+            }
+        } catch (error) {
+            console.error('Impossible de vérifier le rôle administrateur :', error);
+            sessionAdminValidee = false;
+            afficherOverlayConnexion(true);
+        }
+    });
+}
+
+async function tentativeConnexionAdmin() {
+    const emailSaisi = document.getElementById('admin-email').value.trim();
+    const passSaisi = document.getElementById('admin-password').value;
+    const errorMsg = document.getElementById('admin-error');
+    errorMsg.style.display = 'none';
+
+    if (!estEmailValide(emailSaisi) || !passSaisi) {
+        errorMsg.textContent = 'Saisissez votre e-mail et votre mot de passe.';
+        errorMsg.style.display = 'block';
+        return;
+    }
+
+    let userCredential;
+    try {
+        userCredential = await signInWithEmailAndPassword(auth, emailSaisi, passSaisi);
+    } catch (error) {
+        console.error('Erreur connexion admin :', error);
+        errorMsg.textContent = 'Identifiants incorrects.';
+        errorMsg.style.display = 'block';
+        return;
+    }
+
+    try {
+        if (!await estCompteAdmin(userCredential.user)) {
+            await signOut(auth);
+            errorMsg.textContent = "Accès refusé : ce compte n'est pas administrateur.";
+            errorMsg.style.display = 'block';
+        }
+        // Si le compte est admin, onAuthStateChanged masque l'overlay et charge les données.
+    } catch (error) {
+        console.error('Impossible de vérifier le rôle administrateur :', error);
+        await signOut(auth).catch(() => {});
+        errorMsg.textContent = 'Impossible de vérifier vos droits. Réessayez.';
         errorMsg.style.display = 'block';
     }
 }
 
-function deconnecterAdmin() {
-    if (!supprimerStockageSecurise('sessionAdminActive')) {
-        alert('Impossible de fermer la session : le stockage local est bloqué.');
+async function deconnecterAdmin() {
+    try {
+        await signOut(auth);
+    } catch (error) {
+        console.error('Erreur lors de la déconnexion :', error);
+        alert('La déconnexion a échoué. Veuillez réessayer.');
         return;
     }
-    window.location.href = "index.html";
+    supprimerStockageSecurise('sessionAdminActive');
+    window.location.href = 'index.html';
 }
 
 // 2. GESTION DES ONGLETS
@@ -124,17 +241,53 @@ function changerOngletStatut(nouveauStatut) {
 }
 
 // 3. CHARGEMENT ET RENDU DU TABLEAU DE BORD
-function chargerDonneesAdmin() {
-    return chargerReservationsFirestore().then(reservations => {
+async function chargerDonneesAdmin(options = {}) {
+    if (!sessionAdminValidee) return false;
+    try {
+        const reservations = await chargerReservationsFirestore();
+        try {
+            await chargerUtilisateursFirestore();
+        } catch (error) {
+            console.error('Impossible de charger les utilisateurs Firestore :', error);
+            usersAdmin = null;
+        }
         if (typeof genererCalendrier === 'function') {
             genererCalendrier();
         }
         afficherDonneesAdmin(reservations);
+
+        if (options.synchroniser) {
+            synchroniserDisponibilites().catch(error => {
+                console.error('Synchronisation des créneaux publics impossible :', error);
+            });
+        }
         return true;
-    }).catch(error => {
+    } catch (error) {
         afficherErreurChargementReservations(error);
         return false;
-    });
+    }
+}
+
+// Lignes "REMARQUE & INFOS" : jamais de undefined, compatibles anciennes réservations
+function construireInfosReservation(res) {
+    const infos = typeof window.extraireInfosTarifaires === 'function'
+        ? window.extraireInfosTarifaires(res)
+        : { nbPersonnes: null, optionServiettes: null, prixServiettes: null, prixTotal: null, nuits: null, prixRecalcule: false };
+    const euros = montant => `${Number(montant).toLocaleString('fr-FR')} €`;
+    const lignes = [];
+
+    if (infos.prixTotal !== null && infos.prixTotal >= 0) {
+        lignes.push(`<div><strong>💰 Total : ${euros(infos.prixTotal)}</strong>${infos.prixRecalcule ? ' <small style="color:#94a3b8;" title="Montant non enregistré à la réservation, recalculé avec la grille actuelle">(recalculé)</small>' : ''}</div>`);
+    }
+    const details = [];
+    if (infos.nuits !== null) details.push(`🌙 ${infos.nuits} nuit${infos.nuits > 1 ? 's' : ''}`);
+    if (infos.nbPersonnes !== null) details.push(`👥 ${infos.nbPersonnes} pers.`);
+    if (details.length) lignes.push(`<div>${details.join(' · ')}</div>`);
+    if (infos.optionServiettes !== null) {
+        const detailPrix = infos.optionServiettes && infos.prixServiettes !== null ? ` (+${euros(infos.prixServiettes)})` : '';
+        lignes.push(`<div>🧺 Serviettes : ${infos.optionServiettes ? `Oui${detailPrix}` : 'Non'}</div>`);
+    }
+    return { lignes, infos };
 }
 
 function afficherDonneesAdmin(reservations) {
@@ -200,6 +353,10 @@ function afficherDonneesAdmin(reservations) {
                 const dateArrivee = echapperHTML(res.dateArrivee || '');
                 const dateDepart = echapperHTML(res.dateDepart || '');
                 const message = echapperHTML(res.message || '');
+                const infosReservation = estManuel ? [] : construireInfosReservation(res).lignes;
+                if (message) {
+                    infosReservation.push(`<div style="margin-top: 4px;"><em>« ${message} »</em></div>`);
+                }
 
                 // Colonne Client / Origine
                 let colonneClient = '';
@@ -277,7 +434,7 @@ function afficherDonneesAdmin(reservations) {
                             ${motifBloc}
                         </td>
                         <td style="font-size: 0.85rem; color: #475569; max-width: 220px;">
-                            ${message ? `<em>« ${message} »</em>` : '-'}
+                            ${infosReservation.length ? infosReservation.join('') : '-'}
                         </td>
                         <td>${badgeHtml}</td>
                         <td>
@@ -291,32 +448,32 @@ function afficherDonneesAdmin(reservations) {
         }
     }
 
-    // E. Utilisateurs enregistrés
-    const resultatUtilisateurs = lireJSONSecurise('utilisateurs', []);
-    const utilisateurs = resultatUtilisateurs.valeur;
+    // E. Utilisateurs enregistrés (collection Firestore "users")
     const usersBody = document.getElementById('admin-users-body');
     if (usersBody) {
-        if (!resultatUtilisateurs.ok || !Array.isArray(utilisateurs) ||
-            utilisateurs.some(utilisateur => !utilisateur || typeof utilisateur !== 'object' || Array.isArray(utilisateur))) {
-            usersBody.textContent = 'Impossible de lire les utilisateurs : stockage local indisponible ou données invalides.';
+        if (!Array.isArray(usersAdmin)) {
+            usersBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 20px; color:#94a3b8;">Impossible de charger les clients (vérifiez les règles Firestore).</td></tr>';
             return;
         }
-        if (utilisateurs.length === 0) {
+        const clients = usersAdmin
+            .filter(u => u && typeof u === 'object' && u.role !== 'admin')
+            .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+        if (clients.length === 0) {
             usersBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 20px; color:#94a3b8;">Aucun utilisateur inscrit</td></tr>';
         } else {
-            usersBody.innerHTML = utilisateurs.map(u => `
+            usersBody.innerHTML = clients.map(u => {
+                const nomComplet = u.nomComplet || [u.prenom, u.nom].filter(Boolean).join(' ') || '-';
+                const dateInscription = u.createdAt || u.dateInscription;
+                const dateValide = dateInscription && !Number.isNaN(new Date(dateInscription).getTime());
+                return `
                 <tr>
-                    <td><strong>${echapperHTML(u.nom || '')}</strong></td>
+                    <td><strong>${echapperHTML(nomComplet)}</strong></td>
                     <td>${echapperHTML(u.email || '')}</td>
-                    <td>
-                        <span class="badge ${u.actif ? 'badge-valide' : 'badge-attente'}">
-                            ${u.actif ? 'Vérifié' : 'Non vérifié'}
-                        </span>
-                    </td>
+                    <td><span class="badge badge-valide">Client</span></td>
                     <td>${estTelephoneValide(u.telephone || '') ? `<a href="tel:${echapperHTML(u.telephone)}">${echapperHTML(u.telephone)}</a>` : '-'}</td>
-                    <td>${echapperHTML(u.dateInscription ? new Date(u.dateInscription).toLocaleDateString() : '')}</td>
-                </tr>
-            `).join('');
+                    <td>${dateValide ? echapperHTML(new Date(dateInscription).toLocaleDateString('fr-FR')) : '-'}</td>
+                </tr>`;
+            }).join('');
         }
     }
 }
@@ -355,8 +512,8 @@ async function bloquerDatesManuel(e) {
 
         const logementReservation = typeof r.logement === 'string' ? r.logement : '';
         const memeLogement = (logementReservation === logement) ||
-                             (logementReservation === 'Domaine complet') ||
-                             (logement === 'Domaine complet');
+                             logementReservation.includes('Domaine complet') ||
+                             logement.includes('Domaine complet');
 
         if (!memeLogement) return false;
         return typeof r.dateArrivee === 'string' && typeof r.dateDepart === 'string' &&
@@ -383,7 +540,10 @@ async function bloquerDatesManuel(e) {
             dateCreation: new Date().toISOString()
         };
 
-        await setDoc(referenceBlocage, nouveauBlocage);
+        const batch = writeBatch(db);
+        batch.set(referenceBlocage, nouveauBlocage);
+        batch.set(doc(db, COLLECTION_DISPONIBILITES, referenceBlocage.id), creneauPublic(nouveauBlocage));
+        await batch.commit();
         reservationsAdmin.push({ ...nouveauBlocage, id: referenceBlocage.id });
     } catch (error) {
         console.error('Erreur lors de l’enregistrement du blocage Firestore:', error);
@@ -462,10 +622,13 @@ async function confirmerRefusReservation(e) {
     const reservation = lireReservationsAdmin().find(r => r.id === id);
     if (!reservation) return;
     try {
-        await updateDoc(doc(db, 'reservations', id), {
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'reservations', id), {
             statut: 'annulee',
             motifAnnulation: motif
         });
+        batch.set(doc(db, COLLECTION_DISPONIBILITES, id), creneauPublic({ ...reservation, statut: 'annulee' }));
+        await batch.commit();
     } catch (error) {
         console.error('Erreur lors de l’annulation Firestore:', error);
         alert('Impossible d’enregistrer l’annulation dans Firebase. Veuillez réessayer.');
@@ -491,7 +654,10 @@ async function executerChangementStatut(id, nouveauStatut) {
     const reservation = lireReservationsAdmin().find(res => res.id === id);
     if (!reservation) return;
     try {
-        await updateDoc(doc(db, 'reservations', id), { statut: nouveauStatut });
+        const batch = writeBatch(db);
+        batch.update(doc(db, 'reservations', id), { statut: nouveauStatut });
+        batch.set(doc(db, COLLECTION_DISPONIBILITES, id), creneauPublic({ ...reservation, statut: nouveauStatut }));
+        await batch.commit();
     } catch (error) {
         console.error('Erreur lors de la mise à jour du statut Firestore:', error);
         alert('Impossible d’enregistrer ce changement dans Firebase. Veuillez réessayer.');
@@ -566,7 +732,10 @@ async function sauvegarderDetailsEdition(e) {
 async function supprimerReservation(id) {
     if (!confirm("Voulez-vous retirer définitivement cette entrée ?")) return;
     try {
-        await deleteDoc(doc(db, 'reservations', id));
+        const batch = writeBatch(db);
+        batch.delete(doc(db, 'reservations', id));
+        batch.delete(doc(db, COLLECTION_DISPONIBILITES, id));
+        await batch.commit();
         reservationsAdmin = reservationsAdmin.filter(reservation => reservation.id !== id);
         await chargerDonneesAdmin();
     } catch (error) {
@@ -610,13 +779,15 @@ function envoyerEmailConfirmationClient(res) {
         return;
     }
 
-    const detailsArrivee = `Votre demande pour le logement "${res.logement || 'Domaine complet'}" du ${res.dateArrivee} au ${res.dateDepart} est validée ! Arrivée à partir de 16h00 au 2 rue Saint-Jean, 62111 Sailly-au-Bois. Stationnement gratuit dans la cour.`;
+    const detailsArrivee = `Votre demande pour le logement "${res.logement || 'Domaine complet'}" du ${res.dateArrivee} au ${res.dateDepart} est validée ! Arrivée à partir de 17h00, départ avant 10h00, au 2 rue Saint-Jean, 62111 Sailly-au-Bois. Les clés vous seront remises par le propriétaire à votre arrivée. Stationnement gratuit dans la cour.`;
+    const detailsComplementaires = construireDetailsEmail(res);
 
     const templateParams = {
         email_destinataire: res.email,
         sujet: "Confirmation de votre séjour — Une étape à Sailly-Au-Bois 🌿",
         to_name: res.nom || "Client",
         message_intro: detailsArrivee,
+        details_complementaires: detailsComplementaires,
         action_button_text: "Consulter mon espace client",
         action_link: `${window.location.origin}/mon-compte.html`,
         message_outro: "Pour toute question ou demande particulière avant votre arrivée, n'hésitez pas à nous contacter."
@@ -630,6 +801,22 @@ function envoyerEmailConfirmationClient(res) {
             console.error("Erreur EmailJS :", err);
             alert("Réservation validée, mais échec lors de l'envoi de l'e-mail.");
         });
+}
+
+// Récapitulatif texte (variable EmailJS details_complementaires), jamais "undefined"
+function construireDetailsEmail(res) {
+    const infos = typeof window.extraireInfosTarifaires === 'function' ? window.extraireInfosTarifaires(res) : {};
+    const euros = montant => `${Number(montant).toLocaleString('fr-FR')} €`;
+    return [
+        `Hébergement : ${res.logement || 'Domaine complet'}`,
+        `Dates : du ${res.dateArrivee} au ${res.dateDepart}${infos.nuits ? ` (${infos.nuits} nuit${infos.nuits > 1 ? 's' : ''})` : ''}`,
+        infos.nbPersonnes ? `Nombre de personnes : ${infos.nbPersonnes}` : '',
+        'Linge de lit : inclus',
+        infos.optionServiettes === true || infos.optionServiettes === false
+            ? `Serviettes : ${infos.optionServiettes ? `Oui${infos.prixServiettes !== null ? ` (+${euros(infos.prixServiettes)})` : ''}` : 'Non'}`
+            : '',
+        infos.prixTotal !== null && infos.prixTotal !== undefined ? `Montant total estimé : ${euros(infos.prixTotal)}` : ''
+    ].filter(Boolean).join('\n');
 }
 
 // B. Refus ou annulation du séjour par l'hôte
@@ -650,6 +837,7 @@ function envoyerEmailRefusClient(res, motif) {
         sujet: "Information concernant votre réservation — Une étape à Sailly-Au-Bois",
         to_name: res.nom || "Client",
         message_intro: messageRefus,
+        details_complementaires: construireDetailsEmail(res),
         action_button_text: "Choisir d'autres dates",
         action_link: `${window.location.origin}/index.html#reserver`,
         message_outro: "Nous restons à votre entière disposition pour tout autre séjour ou renseignement."

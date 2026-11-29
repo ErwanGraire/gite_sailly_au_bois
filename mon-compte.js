@@ -55,7 +55,8 @@ async function chargerProfilEtReservations() {
             firestoreSdk.getDoc(firestoreSdk.doc(db, 'users', utilisateurFirebase.uid)),
             firestoreSdk.getDocs(firestoreSdk.query(
                 firestoreSdk.collection(db, 'reservations'),
-                firestoreSdk.where('email', '==', emailConnecte)
+                // E-mail Firebase Auth exact : la règle Firestore compare à request.auth.token.email
+                firestoreSdk.where('email', '==', utilisateurFirebase.email)
             ))
         ]);
         if (profilSnapshot.exists()) profil = profilSnapshot.data();
@@ -200,6 +201,7 @@ async function chargerProfilEtReservations() {
                     <div>${badgeHtml}</div>
                 </div>
 
+                ${recapTarifaireClient(res)}
                 ${message ? `<p style="font-size: 0.85rem; color: #64748b; margin: 8px 0; background: #f8fafc; padding: 8px 12px; border-radius: 6px;"><em>« ${message} »</em></p>` : ''}
                 ${motifBloc}
 
@@ -210,6 +212,17 @@ async function chargerProfilEtReservations() {
             </div>
         `;
     }).join('');
+}
+
+function recapTarifaireClient(res) {
+    if (typeof window.extraireInfosTarifaires !== 'function') return '';
+    const infos = window.extraireInfosTarifaires(res);
+    const morceaux = [];
+    if (infos.nbPersonnes !== null) morceaux.push(`👥 ${infos.nbPersonnes} pers.`);
+    if (infos.optionServiettes !== null) morceaux.push(`🧺 Serviettes : ${infos.optionServiettes ? 'oui' : 'non'}`);
+    if (infos.prixTotal !== null) morceaux.push(`💰 ${Number(infos.prixTotal).toLocaleString('fr-FR')} € (estimation)`);
+    if (!morceaux.length) return '';
+    return `<p style="font-size: 0.85rem; color: #475569; margin: 6px 0;">${echapperHTML(morceaux.join(' · '))}</p>`;
 }
 
 // 2. MODALE DÉTAILS, CONSIGNES & CONTACT HÔTE
@@ -247,7 +260,7 @@ async function ouvrirModalSejour(id) {
         <h4 style="margin: 0 0 10px 0; font-size: 0.95rem; color: #0f172a;">📍 Adresse & Accès</h4>
         <p style="font-size: 0.88rem; color: #475569; margin: 0 0 14px 0; line-height: 1.5;">
             Une étape à Sailly-Au-Bois<br>
-            Face à l'église Saint-Sulpice, 62111 Sailly-au-Bois<br>
+            2 rue Saint-Jean, 62111 Sailly-au-Bois (face à l'église Saint-Sulpice)<br>
             🚗 Stationnement gratuit disponible sur place.
         </p>
 
@@ -371,13 +384,23 @@ async function demanderAnnulation(resId) {
             statut: 'annulee',
             motifAnnulation: motifSaisi || 'Annulé par le client'
         };
-        await firestoreSdk.updateDoc(
-            reservationRef,
-            {
+        const batch = firestoreSdk.writeBatch(db);
+        batch.update(reservationRef, {
+            statut: reservationAnnulee.statut,
+            motifAnnulation: reservationAnnulee.motifAnnulation
+        });
+        // Libère le créneau sur le calendrier public (collection sans données personnelles)
+        batch.update(firestoreSdk.doc(db, 'disponibilites', resId), { statut: 'annulee' });
+        try {
+            await batch.commit();
+        } catch (erreurBatch) {
+            // Ancienne réservation sans créneau public : on annule au moins la réservation
+            console.warn('Créneau public introuvable, annulation de la réservation seule :', erreurBatch);
+            await firestoreSdk.updateDoc(reservationRef, {
                 statut: reservationAnnulee.statut,
                 motifAnnulation: reservationAnnulee.motifAnnulation
-            }
-        );
+            });
+        }
         await chargerProfilEtReservations();
     } catch (error) {
         console.error('Impossible d’annuler la réservation dans Firestore:', error);
@@ -389,34 +412,24 @@ async function demanderAnnulation(resId) {
 }
 
 function envoyerAlerteAnnulationHote(res) {
-    const nom = echapperHTML(res.nom || 'Client');
-    const email = echapperHTML(res.email || '');
-    const logement = echapperHTML(res.logement || 'Domaine complet');
-    const dateArrivee = echapperHTML(res.dateArrivee || '');
-    const dateDepart = echapperHTML(res.dateDepart || '');
-    const blocMotif = `
-        <div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed #cbd5e1; font-size: 0.85rem; color: #ea580c;">
-            <strong>Motif indiqué par le client :</strong><br>
-            <em>« ${echapperHTML(res.motifAnnulation || '')} »</em>
-        </div>
-    `;
+    const infos = typeof window.extraireInfosTarifaires === 'function' ? window.extraireInfosTarifaires(res) : {};
+    const contenu = [
+        `Le client ${res.nom || 'Client'} (${res.email || ''}) a annulé sa réservation. Les dates ont été libérées sur le calendrier.`,
+        `Hébergement : ${res.logement || 'Domaine complet'}`,
+        `Dates : du ${res.dateArrivee || ''} au ${res.dateDepart || ''}`,
+        infos.nbPersonnes ? `Nombre de personnes : ${infos.nbPersonnes}` : '',
+        infos.prixTotal !== null && infos.prixTotal !== undefined ? `Montant total estimé : ${Number(infos.prixTotal).toLocaleString('fr-FR')} €` : '',
+        `Motif indiqué par le client : ${res.motifAnnulation || 'Non précisé'}`,
+        `Planning : ${window.location.origin}/admin.html`
+    ].filter(Boolean).join('\n');
 
-    const templateParams = {
-        email_destinataire: "gitesailly@gmail.com",
-        sujet: `🔔 Annulation séjour : ${nom} — ${logement}`,
-        titre_principal: "Un séjour a été annulé",
-        couleur_titre: "#ea580c",
-        name: "Propriétaire",
-        message_introduction: `Le client <strong>${nom}</strong> (${email}) a annulé sa réservation. Les dates ont été automatiquement libérées sur le calendrier :`,
-        logement: logement,
-        date_arrivee: dateArrivee,
-        date_depart: dateDepart,
-        bloc_info_supplementaire: blocMotif,
-        lien_action: `${window.location.origin}/admin.html`,
-        texte_bouton: "Consulter le planning"
-    };
-
-    envoyerEmailCompte(templateParams, 'template_dy98wud')
+    envoyerEmailCompte({
+        type_notification: 'Annulation de séjour par le client',
+        nom_contact: String(res.nom || 'Client'),
+        email_contact: String(res.email || ''),
+        tel_contact: String(res.telephone || 'Non renseigné'),
+        contenu_details: contenu
+    }, 'template_dy98wud')
         .then(() => {
             alert("Votre séjour a bien été annulé. L'hôte en a été notifié par courriel.");
         })

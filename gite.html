@@ -283,7 +283,8 @@
                     Réservez l'intégralité du corps de ferme (les 5 hébergements : La Bergerie, L'Écurie, L'Étable, Le Pigeonnier et Le Grenier). Idéal pour les réunions de famille, mariages ou séjours au vert entre amis.
                 </p>
                 <div style="font-size: 0.85rem; color: #94a3b8; display: flex; gap: 18px; flex-wrap: wrap;">
-                    <span>👥 Jusqu'à 15 personnes</span>
+                    <span>👥 De 10 à 15 personnes</span>
+                    <span>🛏️ Linge de lit inclus</span>
                     <span>🏡 5 hébergements indépendants</span>
                     <span>🌳 Cour & Jardin privatifs</span>
                 </div>
@@ -291,11 +292,12 @@
 
             <div class="domaine-price-box">
                 <div class="domaine-price">
-                    450 € <span>/ nuit</span>
+                    À partir de 750 € <span>/ 2 nuits</span>
                 </div>
                 <p style="font-size: 0.8rem; color: #94a3b8; margin: 4px 0 16px 0;">
-                    Minimum 2 nuits le week-end
+                    Forfait 2 à 7 nuits · serviettes en option (+5 €/pers.)
                 </p>
+                <button type="button" class="btn-tarifs-domaine" onclick="ouvrirFicheLogement('domaine')">Voir la grille tarifaire</button>
                 <a href="index.html?logement=domaine#reserver" class="btn btn-hero" style="display: block; text-align: center; width: 100%; background: var(--primary); padding: 11px 18px;">
                     Réserver tout le domaine
                 </a>
@@ -313,7 +315,7 @@
                 <div class="lodging-content">
                     <div class="card-header-price">
                         <h4>La Bergerie</h4>
-                        <div class="price-tag">85 € <span>/ nuit</span></div>
+                        <div class="price-tag">À partir de 60 € <span>/ nuit</span></div>
                     </div>
                     <p class="lodging-desc">Atmosphère sereine aux tons naturels, touches de bois et pierre ancienne.</p>
                     <ul class="lodging-amenities">
@@ -336,7 +338,7 @@
                 <div class="lodging-content">
                     <div class="card-header-price">
                         <h4>L'Écurie</h4>
-                        <div class="price-tag">90 € <span>/ nuit</span></div>
+                        <div class="price-tag">À partir de 60 € <span>/ nuit</span></div>
                     </div>
                     <p class="lodging-desc">Spacieuse et chaleureuse, grand confort avec salle d'eau contemporaine.</p>
                     <ul class="lodging-amenities">
@@ -359,7 +361,7 @@
                 <div class="lodging-content">
                     <div class="card-header-price">
                         <h4>L'Étable</h4>
-                        <div class="price-tag">85 € <span>/ nuit</span></div>
+                        <div class="price-tag">À partir de 65 € <span>/ nuit</span></div>
                     </div>
                     <p class="lodging-desc">Un hébergement calme avec de beaux volumes et une vue apaisante.</p>
                     <ul class="lodging-amenities">
@@ -382,7 +384,7 @@
                 <div class="lodging-content">
                     <div class="card-header-price">
                         <h4>Le Pigeonnier</h4>
-                        <div class="price-tag">95 € <span>/ nuit</span></div>
+                        <div class="price-tag">À partir de 90 € <span>/ nuit</span></div>
                     </div>
                     <p class="lodging-desc">Le charme d'une architecture unique et d'une belle hauteur sous plafond.</p>
                     <ul class="lodging-amenities">
@@ -405,7 +407,7 @@
                 <div class="lodging-content">
                     <div class="card-header-price">
                         <h4>Le Grenier</h4>
-                        <div class="price-tag">110 € <span>/ nuit</span></div>
+                        <div class="price-tag">À partir de 70 € <span>/ nuit</span></div>
                     </div>
                     <p class="lodging-desc">Sous la charpente apparente pour une ambiance cocon chaleureuse.</p>
                     <ul class="lodging-amenities">
@@ -460,6 +462,15 @@
                     <span class="spec-label">Salle de bain</span>
                     <span class="spec-val" id="modal-sdb-type"></span>
                 </div>
+                <div class="spec-item" id="modal-capacite-item">
+                    <span class="spec-label">Capacité</span>
+                    <span class="spec-val" id="modal-capacite"></span>
+                </div>
+            </div>
+
+            <div id="modal-tarifs-bloc" hidden>
+                <h4 style="font-family: var(--serif); color: var(--primary); margin-top: 22px; font-size: 1.2rem;">Tarifs dégressifs</h4>
+                <div id="modal-tarifs"></div>
             </div>
 
             <h4 style="font-family: var(--serif); color: var(--primary); margin-top: 22px; font-size: 1.2rem;">Équipements inclus</h4>
@@ -554,8 +565,41 @@
 </footer>
 
 <script src="auth-utils.js"></script>
+<script src="calendrier.js"></script>
 <script>
+// Correspondance fiche -> nom du logement dans TARIFS_LOGEMENTS (calendrier.js, source unique des prix)
+const NOMS_TARIFS = {
+    domaine: 'Domaine complet (5 logements)',
+    bergerie: 'La Bergerie',
+    ecurie: "L'Écurie",
+    etable: "L'Étable",
+    pigeonnier: 'Le Pigeonnier',
+    grenier: 'Le Grenier'
+};
+
 const logementsData = {
+    domaine: {
+        titre: "Privatisation du Domaine complet",
+        description: "L'intégralité du corps de ferme : les 5 hébergements (La Bergerie, L'Écurie, L'Étable, Le Pigeonnier et Le Grenier), les espaces communs, la cour et le jardin. Forfait pour 10 à 15 personnes.",
+        surface: "5 hébergements",
+        orientation: "Cour & jardin",
+        couchage: "5 chambres",
+        sdbType: "5 privatives",
+        images: [
+            "photo_gite/parties_communes/pc3.jpg",
+            "photo_gite/parties_communes/pc1.jpg",
+            "photo_gite/parties_communes/pc2.jpg",
+            "photo_gite/parties_communes/pc4.jpg"
+        ],
+        equipements: [
+            "🏡 Les 5 hébergements avec salle de bain privative",
+            "🍳 Grande cuisine équipée & salle à manger commune",
+            "📺 Salon & salle TV",
+            "🛏️ Linge de lit compris",
+            "🧺 Serviettes de toilette en option (+5 € / personne)",
+            "🚗 Stationnement gratuit dans la cour"
+        ]
+    },
     communes: {
         titre: "Espaces Communs & Cuisine Ouverte",
         prix: "Inclus",
@@ -576,7 +620,12 @@ const logementsData = {
             "❄️ Réfrigérateur / congélateur XXL",
             "🧼 Lave-vaisselle silencieux",
             "☕ Cafetières, bouilloire & grille-pain",
-            "🛋️️ Grand canapé d'angle & coin détente",
+            "🧀 Appareils à raclette, fondue et pierrade",
+            "🧇 Gaufrier / Croque-monsieur",
+            "🧺 Machine à laver",
+            "🧹 Aspirateur",
+            "🧽 Appareil de nettoyage du sol",
+            "🛋️ Grand canapé d'angle & coin détente",
             "🔥 Ambiance chaleureuse",
             "📶 Couverture Wi-Fi intégrale"
         ]
@@ -598,16 +647,17 @@ const logementsData = {
         ],
         equipements: [
             "📺 Télévision grand écran haute définition",
+            "🎮 Console de jeux Wii",
+            "🎲 Sélection de jeux de société et livres",
             "🛋️ Grands canapés et assises confortables",
             "📶 Wi-Fi haut débit",
-            "🎲 Sélection de jeux de société et livres",
             "🔌 Prises multiples pour recharger vos appareils",
             "🌿 Vue dégagée sur la cour du domaine"
         ]
     },
     bergerie: {
         titre: "Hébergement La Bergerie",
-        prix: "85 € / nuit",
+        prix: "À partir de 60 € / nuit",
         description: "Une atmosphère douce et apaisante avec ses éléments de bois brut et ses pierres blanches de taille. Une chambre intimiste avec sa propre salle d'eau attenante.",
         surface: "24 m²",
         orientation: "Est (Matin)",
@@ -619,9 +669,10 @@ const logementsData = {
             "photo_gite/Photos Bergerie/IMG_9506.jpeg"
         ],
         equipements: [
+            "🛏️ Linge de lit compris",
             "🛏️ Literie hôtelière haut de gamme",
             "🚿 Douche à l'italienne spacieuse",
-            "🧴 Sèche-cheveux & serviettes incluses",
+            "🧴 Sèche-cheveux",
             "👗 Penderie et cintres",
             "🔌 Prises et liseuses de chevet",
             "🌿 Fenêtre avec vue dégagée sur verdure"
@@ -629,7 +680,7 @@ const logementsData = {
     },
     ecurie: {
         titre: "Hébergement L'Écurie",
-        prix: "90 € / nuit",
+        prix: "À partir de 60 € / nuit",
         description: "Une chambre baignée de lumière naturelle tout au long de la journée grâce à son orientation plein Sud. Moderne et épurée tout en gardant l'âme de la propriété.",
         surface: "26 m²",
         orientation: "Plein Sud",
@@ -651,7 +702,7 @@ const logementsData = {
     },
     etable: {
         titre: "Hébergement L'Étable",
-        prix: "85 € / nuit",
+        prix: "À partir de 65 € / nuit",
         description: "De très beaux volumes pour ce logement reposant situé au calme. Il profite de la douce lumière du soleil couchant en fin de journée.",
         surface: "25 m²",
         orientation: "Ouest (Couchant)",
@@ -669,7 +720,7 @@ const logementsData = {
         equipements: [
             "🛏️ Grand lit confort hôtelier",
             "🚿 Salle d'eau contemporaine",
-            "🧴 Produits d'accueil et linge de bain",
+            "🧴 Produits d'accueil",
             "🪵 Mobilier en bois massif",
             "🪟 Fenêtres double vitrage acoustique",
             "⚡ Prises USB de chevet"
@@ -677,7 +728,7 @@ const logementsData = {
     },
     pigeonnier: {
         titre: "Hébergement Le Pigeonnier",
-        prix: "95 € / nuit",
+        prix: "À partir de 90 € / nuit",
         description: "La chambre la plus singulière du domaine : aménagée sur deux niveaux dans la tour de l'ancien pigeonnier, avec une hauteur impressionnante et une architecture conservée.",
         surface: "28 m² (Duplex)",
         orientation: "Sud-Est",
@@ -700,7 +751,7 @@ const logementsData = {
     },
     grenier: {
         titre: "Hébergement Le Grenier",
-        prix: "110 € / nuit",
+        prix: "À partir de 70 € / nuit",
         description: "Ambiance chaleureuse et intimiste nichée sous la toiture, avec une superbe charpente d'époque mise en valeur par un éclairage indirect.",
         surface: "27 m² au sol",
         orientation: "Traversant Est/Ouest",
@@ -728,7 +779,31 @@ function ouvrirFicheLogement(id) {
     if (!data) return;
 
     document.getElementById('modal-titre').textContent = data.titre;
-    document.getElementById('modal-prix').textContent = data.prix || '';
+
+    const nomTarif = NOMS_TARIFS[id];
+    const tarif = nomTarif && typeof window.obtenirTarifLogement === 'function' ? window.obtenirTarifLogement(nomTarif) : null;
+    let prixAffiche = data.prix || '';
+    if (tarif) {
+        const estDomaine = id === 'domaine';
+        const premier = estDomaine ? tarif.nuits[2] : tarif.nuits[1][tarif.minimumPersonnes];
+        prixAffiche = `À partir de ${premier.toLocaleString('fr-FR')} € / ${estDomaine ? '2 nuits' : 'nuit'}`;
+    }
+    document.getElementById('modal-prix').textContent = prixAffiche;
+
+    const blocTarifs = document.getElementById('modal-tarifs-bloc');
+    const capaciteItem = document.getElementById('modal-capacite-item');
+    if (tarif && typeof window.genererGrilleTarifsHTML === 'function') {
+        // HTML généré uniquement à partir de constantes numériques internes (aucune saisie utilisateur)
+        document.getElementById('modal-tarifs').innerHTML = window.genererGrilleTarifsHTML(nomTarif);
+        document.getElementById('modal-capacite').textContent = tarif.minimumPersonnes === tarif.maximumPersonnes
+            ? `${tarif.maximumPersonnes} pers.`
+            : `${tarif.minimumPersonnes} à ${tarif.maximumPersonnes} pers.`;
+        blocTarifs.hidden = false;
+        capaciteItem.hidden = false;
+    } else {
+        blocTarifs.hidden = true;
+        capaciteItem.hidden = true;
+    }
     document.getElementById('modal-description').textContent = data.description;
     document.getElementById('modal-surface').textContent = data.surface;
     document.getElementById('modal-orientation').textContent = data.orientation;
@@ -738,7 +813,7 @@ function ouvrirFicheLogement(id) {
     // Bouton de réservation adapté selon espace commun ou chambre
     const btnReserverModal = document.getElementById('modal-btn-reserver');
     if (btnReserverModal) {
-        if (id === 'communes' || id === 'salletv') {
+        if (id === 'communes' || id === 'salletv' || id === 'domaine') {
             btnReserverModal.href = 'index.html?logement=domaine#reserver';
             btnReserverModal.textContent = 'Réserver le Domaine complet';
         } else {
@@ -768,7 +843,12 @@ function ouvrirFicheLogement(id) {
     });
 
     const equipList = document.getElementById('modal-liste-equipements');
-    equipList.replaceChildren(...data.equipements.map(equipement => {
+    const equipements = [...data.equipements];
+    if (tarif && id !== 'domaine') {
+        if (!equipements.some(e => e.includes('Linge de lit'))) equipements.unshift('🛏️ Linge de lit compris');
+        equipements.push('🧺 Serviettes de toilette en option (+5 € / personne)');
+    }
+    equipList.replaceChildren(...equipements.map(equipement => {
         const item = document.createElement('li');
         item.textContent = equipement;
         return item;

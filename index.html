@@ -75,7 +75,7 @@
             <!-- Conteneur du calendrier dynamique -->
             <div id="calendar-container"></div>
 
-            <form action="https://formspree.io/f/mnjzyngz" method="POST" class="booking-form" id="form-reservation">
+            <form class="booking-form" id="form-reservation">
                 
                 <!-- Sélection de l'hébergement -->
                 <div class="form-group" style="flex-direction: column; align-items: flex-start;">
@@ -124,9 +124,25 @@
                     </div>
                 </div>
 
+                <div class="form-group">
+                    <label for="booking-personnes">Nombre de personnes</label>
+                    <input type="number" id="booking-personnes" name="personnes" min="1" max="15" value="1" required style="width: 100%; padding: 14px 16px; border: 2px solid #e0e0e0; border-radius: 10px; font-family: inherit; font-size: 1rem;">
+                </div>
+
+                <div class="form-group" style="display: block;">
+                    <p style="margin: 0 0 10px; color: #475569;">Linge de lit compris dans le séjour. Arrivée à partir de 17h, départ avant 10h, remise des clés par le propriétaire.</p>
+                    <label for="booking-serviettes" style="display: flex; align-items: center; gap: 8px;">
+                        <input type="checkbox" id="booking-serviettes" name="serviettes" value="true">
+                        Serviettes de toilette (+5 € / personne)
+                    </label>
+                </div>
+                <div id="booking-estimation" role="status" aria-live="polite" style="margin-bottom: 20px; padding: 14px 16px; background: #f8fafc; border-radius: 10px; color: #334155;">
+                    Sélectionnez vos dates pour obtenir une estimation.
+                </div>
+
                 <!-- Précisions -->
                 <div class="form-group">
-                    <textarea name="message" rows="4" maxlength="2000" placeholder="Votre message, nombre de personnes, questions particulières..." style="width: 100%;"></textarea>
+                    <textarea name="message" rows="4" maxlength="2000" placeholder="Questions particulières..." style="width: 100%;"></textarea>
                 </div>
 
                 <button type="submit" class="btn btn-hero" style="width: 100%;">
@@ -148,6 +164,12 @@
 
 <script src="auth-utils.js"></script>
 <script src="calendrier.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<script>
+    if (window.emailjs) {
+        window.emailjs.init({ publicKey: '3Y-lF_Ed3VvuB6iVh' });
+    }
+</script>
 <script type="module" src="script.js"></script>
 <script src="cookies.js"></script>
 </body>

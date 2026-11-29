@@ -1,199 +1,119 @@
-# Gîte Sailly-au-Bois
+# Gîte de Sailly-au-Bois — « Une étape à Sailly-Au-Bois »
 
-Site de réservation pour le Une étape à Sailly-Au-Bois aux Hauts-de-France avec gestion des réservations et blocage de dates.
+Site vitrine et de réservation du gîte situé 2 rue Saint-Jean, 62111 Sailly-au-Bois (Hauts-de-France).
+Site **100 % statique** (HTML / CSS / JavaScript, sans étape de build), hébergé sur **Netlify**,
+avec **Firebase** (Authentication + Cloud Firestore) pour les comptes et les réservations, et **EmailJS**
+pour les notifications par e-mail.
 
-## 📋 Structure du projet
+## Architecture
+
+```
+Navigateur ──► Netlify (fichiers statiques)
+   │
+   ├──► Firebase Authentication   comptes clients et compte propriétaire
+   ├──► Cloud Firestore           users / reservations / disponibilites
+   └──► EmailJS                   e-mails de notification et de confirmation
+```
+
+La sécurité des données ne repose pas sur le code du navigateur : elle est garantie par les
+**règles Firestore** ([firestore.rules](firestore.rules)), appliquées par les serveurs de Firebase.
+
+## Structure du projet
 
 ```
 gite_sailly_au_bois/
-├── index.html           # Page d'accueil avec formulaire de réservation
-├── gite.html           # Page de présentation du gîte
-├── decouvrir.html      # Page de découverte de la région
-├── auth.html           # Page d'authentification
-├── style.css           # Feuille de styles
-├── script.js           # Logique de gestion des réservations
-├── auth.js             # Logique d'authentification
-├── auth-utils.js       # Utilitaires d'authentification
-├── reservations.json   # Base de données des réservations
-└── README.md           # Documentation
+├── index.html            Accueil + calendrier et formulaire de réservation
+├── gite.html             Présentation des espaces et des 5 hébergements, grilles tarifaires
+├── decouvrir.html        Découverte de la région
+├── contact.html          Coordonnées, horaires, formulaire de contact (EmailJS)
+├── auth.html             Connexion / inscription / mot de passe oublié
+├── reset-password.html   Définition d'un nouveau mot de passe (lien Firebase)
+├── mon-compte.html       Espace client : profil, séjours, annulation
+├── admin.html            Tableau de bord propriétaire (accès réservé au rôle admin)
+├── confidentialite.html  Politique de confidentialité et cookies
+│
+├── firebase-config.js    Initialisation Firebase, exporte `auth` et `db`
+├── auth-utils.js         Session Firebase, barre de navigation, menu burger mobile, validations
+├── auth.js               Logique de auth.html (module)
+├── calendrier.js         Grille tarifaire (source unique), calcul des prix, calendrier
+├── script.js             Réservation côté client (module, page index.html)
+├── mon-compte.js         Espace client
+├── admin.js              Tableau de bord propriétaire (module)
+├── cookies.js            Bandeau cookies
+│
+├── style.css, mon-compte.css
+├── firestore.rules       Règles de sécurité Firestore (à publier dans la console Firebase)
+└── photo_gite/           Photos (hébergements, parties communes, découverte)
 ```
 
-## 🚀 Installation et lancement
+## Données Firestore
 
-### Option 1 : Live Server (Recommandé - Le plus simple)
+| Collection | Contenu | Accès |
+|---|---|---|
+| `users/{uid}` | `nom`, `prenom`, `nomComplet`, `email`, `telephone`, `photo`, `role` (`client` ou `admin`), `createdAt` | L'utilisateur lit et modifie son profil, sans pouvoir changer `role`. L'admin lit tout. |
+| `reservations/{id}` | Demande complète : `uid`, `nom`, `email`, `telephone`, `logement`, `dateArrivee`, `dateDepart`, `nbPersonnes`, `nombreNuits`, `optionServiettes`, `prixServiettes`, `prixTotal`, `statut`, `message`, `dateCreation`, et éventuellement `motifAnnulation` ou `source: "manuel"` | **Privée**. Le client crée sa demande (`en-attente`), la lit et peut l'annuler. L'admin valide, refuse, modifie, supprime et bloque des dates. |
+| `disponibilites/{id}` | Copie **publique et sans donnée personnelle** : `logement`, `dateArrivee`, `dateDepart`, `statut`. Même identifiant que la réservation. | Lecture publique (calendrier). Écriture en même temps que la réservation correspondante. |
 
-1. **Ouvrir le dossier du projet dans VS Code**
-   ```
-   /Users/user/IdeaProjects/gite_sailly_au_bois
-   ```
+Valeurs de `statut` : `en-attente`, `confirmee`, `annulee`.
+Les dates sont au format `AAAA-MM-JJ`. Une réservation occupe les nuits de l'arrivée (incluse) au
+départ (exclu) : un départ avant 10h et une arrivée à partir de 17h le même jour sont compatibles.
 
-2. **Installer l'extension Live Server**
-   - Aller dans Extensions (Ctrl+Shift+X)
-   - Chercher "Live Server"
-   - Installer l'extension par Ritwick Dey
+Chaque écriture touchant une réservation met à jour les deux collections dans un même `writeBatch`.
+À chaque connexion, le tableau de bord admin resynchronise `disponibilites` avec `reservations`.
 
-3. **Lancer le serveur**
-   - Clic droit sur `index.html`
-   - Sélectionner "Open with Live Server"
-   - Le navigateur s'ouvre automatiquement sur `http://localhost:5500`
+## Tarifs
 
-### Option 2 : Python (Sans installation supplémentaire)
+Tous les prix sont définis une seule fois dans `TARIFS_LOGEMENTS` ([calendrier.js](calendrier.js)).
+Ce tableau sert à l'affichage des grilles (gite.html), à l'estimation et à l'enregistrement de la
+réservation, à l'espace client, au tableau de bord et aux e-mails.
+
+- **La Bergerie, L'Écurie** (1–2 pers.), **L'Étable** (1–3), **Le Grenier** (1–4), **Le Pigeonnier** (2–5) :
+  prix total dégressif de 1 à 7 nuits selon le nombre de personnes.
+- **Domaine complet** (10–15 pers.) : forfait de 2 à 7 nuits.
+- Au-delà de 7 nuits : prix 7 nuits + (prix 7 nuits − prix 6 nuits) par nuit supplémentaire.
+- Linge de lit inclus. Serviettes de toilette en option : **+5 € par personne**.
+
+## Notifications EmailJS
+
+Service `service_p3hgn5k`. Clé publique initialisée dans chaque page qui envoie des e-mails.
+
+| Template | Destinataire | Variables |
+|---|---|---|
+| `template_dy98wud` | Propriétaire (adresse fixée dans le template) : nouvelle demande, message de contact, annulation client | `type_notification`, `nom_contact`, `email_contact`, `tel_contact`, `contenu_details` |
+| `template_8ng5jpb` | Client (`{{email_destinataire}}`) : accusé de réception, confirmation, refus | `email_destinataire`, `sujet`, `to_name`, `message_intro`, `details_complementaires`, `action_button_text`, `action_link`, `message_outro` |
+
+## Informations pratiques affichées
+
+- Contact : `gitesailly@gmail.com` — 06 81 73 80 43
+- Arrivée à partir de 17h, départ avant 10h, remise des clés en main propre par le propriétaire
+
+## Lancer le site en local
+
+Les modules ES et Firebase nécessitent un serveur HTTP (pas d'ouverture directe du fichier) :
 
 ```bash
-cd /Users/user/IdeaProjects/gite_sailly_au_bois
 python -m http.server 8000
 ```
 
-Accédez à : `http://localhost:8000`
+Puis ouvrir `http://localhost:8000`. Ajoutez `localhost` aux domaines autorisés de Firebase Auth et d'EmailJS.
 
-### Option 3 : Node.js http-server
+## Déploiement Netlify
 
-```bash
-npm install -g http-server
-cd /Users/user/IdeaProjects/gite_sailly_au_bois
-http-server
-```
+1. Publier le contenu de [firestore.rules](firestore.rules) dans la console Firebase
+   (Firestore Database > Règles > Publier).
+2. Déployer le dossier tel quel sur Netlify : aucune commande de build, dossier de publication `.` (racine).
+3. Ajouter le domaine Netlify (et le domaine personnalisé) :
+   - dans Firebase > Authentication > Paramètres > Domaines autorisés ;
+   - dans EmailJS > Account > Security (domaines autorisés) ;
+   - dans Google Cloud > Identifiants : restriction « référents HTTP » de la clé API Firebase.
+4. Se connecter une fois à `admin.html` pour synchroniser `disponibilites` avec les réservations existantes.
 
-Accédez à : `http://localhost:8080`
+## Compte administrateur
 
-## 📅 Gestion des réservations
+Il n'existe aucun identifiant dans le code. Pour donner l'accès propriétaire :
 
-### Structure de reservations.json
+1. Créer le compte (inscription sur le site ou Firebase > Authentication).
+2. Dans Firestore, document `users/{uid}` de ce compte, définir `role` = `"admin"` (à la main dans la console).
 
-Chaque réservation contient :
-
-```json
-{
-  "id": 1,
-  "nom": "Dupont Jean",
-  "email": "jean.dupont@email.com",
-  "dateArrivee": "2024-06-15",
-  "dateDepart": "2024-06-22",
-  "statut": "confirmee",
-  "dateCreation": "2024-01-15T10:30:00Z"
-}
-```
-
-### Blocage automatique des dates
-
-Le système détecte immédiatement les dates réservées lors de la saisie et affiche un message d'erreur automatique.
-
-## ✨ Fonctionnalités
-
-- ✅ Authentification complète (inscription/connexion)
-- ✅ Réservation en ligne avec validation en temps réel
-- ✅ Blocage automatique des dates réservées
-- ✅ Pré-remplissage du formulaire avec les données utilisateur
-- ✅ Envoi des demandes via Formspree
-- ✅ Responsive Design (Desktop, Tablet, Mobile)
-- ✅ Design professionnel et intuitif
-
-## 🔒 Authentification
-
-### Créer un compte
-
-1. Aller à `http://localhost:5500/auth.html`
-2. Cliquer sur l'onglet "Inscription"
-3. Remplir les champs :
-   - Nom complet (min. 2 caractères)
-   - Email valide
-   - Mot de passe (min. 6 caractères)
-   - Confirmation du mot de passe
-4. Cliquer sur "S'inscrire"
-5. Vous êtes automatiquement connecté et redirigé vers le formulaire de réservation
-
-### Se connecter
-
-1. Aller à `http://localhost:5500/auth.html`
-2. Remplir les champs de connexion
-3. Cliquer sur "Se connecter"
-4. Vous êtes redirigé vers le formulaire de réservation
-
-### Déconnexion
-
-Cliquer sur le bouton "Déconnexion" dans la navbar (visible après connexion)
-
-## 📱 Responsive Design
-
-Le site s'adapte automatiquement à :
-- Desktop (1200px+)
-- Tablet (768px - 1199px)
-- Mobile (< 768px)
-
-## 🎨 Personnalisation
-
-### Couleurs
-
-Les couleurs principales se trouvent dans `style.css` :
-
-```css
-:root {
-    --primary: #6a7f4e;      /* Vert forêt */
-    --secondary: #fdfdfb;    /* Blanc cassé */
-    --accent: #c9aa89;       /* Beige chaud */
-    --dark: #2c3e50;         /* Gris foncé */
-    --light-gray: #f5f5f3;   /* Gris clair */
-}
-```
-
-### Intégration Formspree
-
-Le formulaire utilise Formspree pour les notifications email. Remplacez l'URL d'action dans `index.html` :
-
-```html
-<form action="https://formspree.io/f/YOUR_FORM_ID" method="POST">
-```
-
-### Ajouter des réservations
-
-Pour ajouter une réservation, modifiez le fichier `reservations.json` :
-
-```json
-{
-  "id": 4,
-  "nom": "Votre Nom",
-  "email": "votre-email@email.com",
-  "dateArrivee": "2024-09-01",
-  "dateDepart": "2024-09-08",
-  "statut": "confirmee",
-  "dateCreation": "2024-01-20T12:00:00Z"
-}
-```
-
-## 📝 Notes importantes
-
-- Les comptes utilisateur sont stockés dans `localStorage` (navigateur)
-- Les réservations sont stockées dans `reservations.json`
-- Pour une solution production, utilisez une vraie base de données
-- Les dates sont au format ISO (YYYY-MM-DD)
-
-> **Limite de sécurité :** l’authentification, les mots de passe et les sessions stockés côté navigateur ne protègent pas un compte ni l’espace administrateur. Les identifiants et le code exécuté dans le navigateur peuvent être inspectés ou modifiés. Pour un déploiement réel, déplacez l’authentification, les données et la limitation des envois EmailJS vers un serveur; limitez aussi les domaines autorisés et les quotas dans EmailJS.
-
-## 🧪 Test rapide
-
-1. Aller à `http://localhost:5500`
-2. Cliquer sur "Connexion"
-3. Cliquer sur "Inscription"
-4. Créer un compte avec :
-   - Nom: Jean Martin
-   - Email: jean@test.com
-   - Mot de passe: password123
-5. Vous êtes redirigé vers le formulaire de réservation
-6. Sélectionner les dates (évitez 2024-06-15 à 2024-06-22 qui sont déjà réservées)
-7. Cliquer sur "Envoyer ma demande"
-
-## 🆘 Dépannage
-
-### "Live Server n'est pas disponible"
-- Assurez-vous d'avoir installé l'extension Live Server dans VS Code
-
-### "Les dates ne se chargent pas"
-- Vérifiez que `reservations.json` est dans le même dossier que les autres fichiers
-
-### "Impossible de se connecter"
-- Vérifiez que `localStorage` est activé dans votre navigateur
-- Essayez d'abord de vous inscrire avant de vous connecter
-
-## 📧 Contact
-
-Pour toute question ou amélioration, n'hésitez pas à modifier les fichiers !
+`admin.html` vérifie la session Firebase et ce rôle ; les règles Firestore refusent toute opération
+d'administration aux autres comptes. Le bouton « Quitter » appelle `signOut`.

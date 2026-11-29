@@ -10,7 +10,7 @@
         .contact-hero {
             height: 38vh;
             background: linear-gradient(rgba(44, 62, 80, 0.7), rgba(106, 127, 78, 0.7)),
-                        url('photo_gite/grenier/grenier.JPG') center/cover;
+                        url('photo_gite/grenier/IMG_9493.jpeg') center/cover;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -240,7 +240,8 @@
                     <h4>Horaires de séjour</h4>
                     <p>
                         <strong>Arrivée :</strong> à partir de 17h00<br>
-                        <strong>Départ :</strong> vers 10h00
+                        <strong>Départ :</strong> avant 10h00<br>
+                        <strong>Clés :</strong> remises en main propre par le propriétaire
                     </p>
                 </div>
             </div>
@@ -332,17 +333,18 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // 2. Pré-remplissage automatique si l'utilisateur est connecté
-    const utilisateur = typeof obtenirUtilisateurConnecte === 'function' ? obtenirUtilisateurConnecte() : null;
-    if (utilisateur) {
+    // 2. Pré-remplissage automatique si l'utilisateur est connecté (après vérification de la session Firebase)
+    Promise.resolve(window.firebaseAuthReady).then(() => {
+        const utilisateur = typeof obtenirUtilisateurConnecte === 'function' ? obtenirUtilisateurConnecte() : null;
+        if (!utilisateur) return;
         const nomInput = document.getElementById('contact-nom');
         const emailInput = document.getElementById('contact-email');
         const telInput = document.getElementById('contact-tel');
 
-        if (nomInput && utilisateur.nom) nomInput.value = utilisateur.nom;
-        if (emailInput && utilisateur.email) emailInput.value = utilisateur.email;
-        if (telInput && utilisateur.telephone) telInput.value = utilisateur.telephone;
-    }
+        if (nomInput && utilisateur.nom && !nomInput.value) nomInput.value = utilisateur.nom;
+        if (emailInput && utilisateur.email && !emailInput.value) emailInput.value = utilisateur.email;
+        if (telInput && utilisateur.telephone && !telInput.value) telInput.value = utilisateur.telephone;
+    }).catch(() => {});
 
     // 3. Gestion de l'envoi du message
     const form = document.getElementById('contact-form');

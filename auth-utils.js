@@ -251,8 +251,49 @@ function gererAffichageReservation() {
     }
 }
 
+// Menu burger mobile : bouton injecté dans chaque barre de navigation
+function initialiserMenuMobile() {
+    document.querySelectorAll('.navbar .nav-container').forEach(function(conteneur, index) {
+        const liens = conteneur.querySelector('.nav-links');
+        if (!liens || conteneur.querySelector('.nav-toggle')) return;
+
+        if (!liens.id) liens.id = `nav-links-${index}`;
+        const bouton = document.createElement('button');
+        bouton.type = 'button';
+        bouton.className = 'nav-toggle';
+        bouton.setAttribute('aria-label', 'Ouvrir le menu');
+        bouton.setAttribute('aria-expanded', 'false');
+        bouton.setAttribute('aria-controls', liens.id);
+        bouton.innerHTML = '<span></span><span></span><span></span>';
+
+        const fermer = function() {
+            liens.classList.remove('nav-open');
+            bouton.setAttribute('aria-expanded', 'false');
+            bouton.setAttribute('aria-label', 'Ouvrir le menu');
+        };
+
+        bouton.addEventListener('click', function() {
+            const ouvert = liens.classList.toggle('nav-open');
+            bouton.setAttribute('aria-expanded', ouvert ? 'true' : 'false');
+            bouton.setAttribute('aria-label', ouvert ? 'Fermer le menu' : 'Ouvrir le menu');
+        });
+        liens.addEventListener('click', function(event) {
+            if (event.target.closest('a')) fermer();
+        });
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') fermer();
+        });
+        window.addEventListener('resize', function() {
+            if (window.innerWidth > 900) fermer();
+        });
+
+        conteneur.insertBefore(bouton, liens);
+    });
+}
+
 // Initialisation au chargement de la page
 document.addEventListener('DOMContentLoaded', function() {
+    initialiserMenuMobile();
     window.firebaseAuthReady.then(() => {
         mettreAJourNavbar();
         gererAffichageReservation();
