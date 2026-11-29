@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Vidéo promo — Gîte de Sailly-au-Bois</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+    :root {
+        --lin: #faf8f4;
+        --pierre: #f3efe8;
+        --sauge: #6a7f4e;
+        --sauge-fonce: #56683e;
+        --bois: #b08d67;
+        --anthracite: #2f3439;
+        --muted: #6f747a;
+        --line: rgba(0, 0, 0, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--pierre);
+        color: var(--anthracite);
+        font-family: 'Open Sans', system-ui, sans-serif;
+        padding: 24px 16px 40px;
+    }
+    .page {
+        max-width: 1100px;
+        margin: 0 auto;
+    }
+    header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+    }
+    h1 {
+        font-family: 'Merriweather', Georgia, serif;
+        font-size: clamp(1.25rem, 3vw, 1.6rem);
+        margin: 0;
+        letter-spacing: -0.01em;
+    }
+    header p { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+    .stage-wrap {
+        display: flex;
+        justify-content: center;
+        background: var(--lin);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        padding: clamp(10px, 2vw, 22px);
+        box-shadow: 0 10px 30px rgba(35, 38, 41, 0.07);
+    }
+    canvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 12px;
+        background: var(--lin);
+        box-shadow: 0 12px 34px rgba(35, 38, 41, 0.18);
+    }
+    .vertical canvas {
+        width: auto;
+        height: min(72vh, 900px);
+        max-width: 100%;
+    }
+
+    .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        margin-top: 16px;
+    }
+    button {
+        font: inherit;
+        font-size: 0.9rem;
+        font-weight: 600;
+        border-radius: 999px;
+        padding: 9px 18px;
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        background: #fff;
+        color: var(--anthracite);
+        cursor: pointer;
+        transition: background-color 0.2s, border-color 0.2s, color 0.2s, transform 0.2s;
+    }
+    button:hover { border-color: var(--sauge); color: var(--sauge-fonce); }
+    button:focus-visible { outline: none; box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--sauge); }
+    button.primary { background: var(--sauge); border-color: var(--sauge); color: #fff; }
+    button.primary:hover { background: var(--sauge-fonce); color: #fff; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .segmented { display: inline-flex; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 999px; overflow: hidden; background: #fff; }
+    .segmented button { border: none; border-radius: 0; padding: 9px 14px; }
+    .segmented button[aria-pressed="true"] { background: var(--anthracite); color: #fff; }
+    .timeline { flex: 1 1 220px; display: flex; align-items: center; gap: 10px; min-width: 0; }
+    input[type="range"] { flex: 1; min-width: 0; accent-color: var(--sauge); }
+    .time { font-variant-numeric: tabular-nums; font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+    .status {
+        margin-top: 14px;
+        font-size: 0.88rem;
+        color: var(--muted);
+        line-height: 1.6;
+        min-height: 1.6em;
+    }
+    .status.warn { color: #9a4f44; }
+    .status.ok { color: var(--sauge-fonce); }
+</style>
+</head>
+<body>
+<div class="page">
+    <header>
+        <h1>Vidéo promotionnelle</h1>
+        <p>Aperçu interne · non relié au site</p>
+    </header>
+
+    <div class="stage-wrap" id="stage-wrap">
+        <canvas id="ecran" width="1920" height="1080" aria-label="Vidéo promotionnelle du gîte"></canvas>
+    </div>
+
+    <div class="controls">
+        <button type="button" class="primary" id="btn-play">▶ Lecture</button>
+        <button type="button" id="btn-replay">↺ Rejouer</button>
+        <div class="segmented" role="group" aria-label="Format">
+            <button type="button" id="btn-169" aria-pressed="true">16:9</button>
+            <button type="button" id="btn-916" aria-pressed="false">9:16</button>
+        </div>
+        <div class="timeline">
+            <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position dans la vidéo">
+            <span class="time" id="temps">0,0 s</span>
+        </div>
+        <button type="button" id="btn-export">⬇ Exporter la vidéo</button>
+    </div>
+    <p class="status" id="status">Chargement des photos…</p>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    // ------------------------------------------------------------------
+    // Identité visuelle du site
+    // ------------------------------------------------------------------
+    const C = {
+        lin: '#faf8f4',
+        pierre: '#f3efe8',
+        sauge: '#6a7f4e',
+        saugeFonce: '#56683e',
+        bois: '#b08d67',
+        anthracite: '#2f3439'
+    };
+    const SERIF = "'Merriweather', Georgia, serif";
+    const SANS = "'Open Sans', 'Segoe UI', sans-serif";
+
+    // ------------------------------------------------------------------
+    // Scènario (photos réelles du projet, casse exacte vérifiée)
+    // kb : Ken Burns — échelle de départ/arrivée et point focal (-1..1)
+    // ------------------------------------------------------------------
+    const FONDU = 0.8; // durée des fondus enchaînés (s)
+    const SCENES = [
+        { type: 'intro', img: 'photo_gite/parties_communes/pc3.jpg', dur: 4.2,
+          eyebrow: 'Gîte de charme · Hauts-de-France', title: 'Une étape à Sailly-au-Bois',
+          sub: 'Un corps de ferme au calme, face à l’église Saint-Sulpice',
+          kb: { s0: 1.18, s1: 1.04, x0: 0.15, y0: 0.1, x1: -0.1, y1: 0 } },
+        { img: 'photo_gite/parties_communes/pc1.jpg', dur: 3.4,
+          eyebrow: 'Espaces partagés', title: 'Une grande pièce de vie',
+          sub: 'Cuisine équipée · grande tablée · coin séjour',
+          kb: { s0: 1.04, s1: 1.16, x0: -0.2, y0: 0, x1: 0.15, y1: -0.05 } },
+        { img: 'photo_gite/Photos salle télé/IMG_20260905_082633554.jpg', dur: 3.1,
+          eyebrow: 'Détente', title: 'Salon & salle TV',
+          sub: 'Canapés confortables · jeux · Wi-Fi',
+          kb: { s0: 1.15, s1: 1.04, x0: 0.2, y0: 0.05, x1: -0.1, y1: 0 } },
+        { img: 'photo_gite/Photos Bergerie/IMG_9504.jpeg', dur: 3.0,
+          eyebrow: 'Hébergement 1/5', title: 'La Bergerie', sub: '1 à 2 personnes · salle de bain privative', prix: 'dès 60 € / nuit',
+          kb: { s0: 1.05, s1: 1.17, x0: 0, y0: 0, x1: 0.2, y1: 0.05 } },
+        { img: 'photo_gite/Photos Ecurie/IMG_9517.jpeg', dur: 3.0,
+          eyebrow: 'Hébergement 2/5', title: 'L’Écurie', sub: '1 à 2 personnes · plein sud', prix: 'dès 60 € / nuit',
+          kb: { s0: 1.17, s1: 1.05, x0: -0.2, y0: 0, x1: 0.05, y1: 0 } },
+        { img: 'photo_gite/Photos Etable/IMG-20260808-WA0001.jpg', dur: 3.0,
+          eyebrow: 'Hébergement 3/5', title: 'L’Étable', sub: '1 à 3 personnes · soleil couchant', prix: 'dès 65 € / nuit',
+          kb: { s0: 1.04, s1: 1.14, x0: 0.15, y0: 0, x1: -0.15, y1: 0.05 } },
+        { img: 'photo_gite/pigeonnier/IMG_20260910_160442960.jpg', dur: 3.0,
+          eyebrow: 'Hébergement 4/5', title: 'Le Pigeonnier', sub: '2 à 5 personnes · duplex avec mezzanine', prix: 'dès 90 € / nuit',
+          kb: { s0: 1.16, s1: 1.04, x0: 0, y0: -0.2, x1: 0, y1: 0.1 } },
+        { img: 'photo_gite/grenier/IMG_9493.jpeg', dur: 3.0,
+          eyebrow: 'Hébergement 5/5', title: 'Le Grenier', sub: '1 à 4 personnes · charpente apparente', prix: 'dès 70 € / nuit',
+          kb: { s0: 1.05, s1: 1.16, x0: -0.15, y0: 0, x1: 0.15, y1: -0.05 } },
+        { img: 'photo_gite/parties_communes/pc4.jpg', dur: 3.6,
+          eyebrow: 'Exclusivité', title: 'Privatisez le domaine complet', sub: 'Les 5 hébergements · de 10 à 15 personnes', prix: 'forfait dès 750 € / 2 nuits',
+          kb: { s0: 1.16, s1: 1.03, x0: 0.1, y0: 0.05, x1: -0.1, y1: 0 } },
+        { img: 'photo_gite/decouvrir/memorial_vimy.jpg', dur: 3.2,
+          eyebrow: 'À découvrir', title: 'Au cœur des Hauts-de-France', sub: 'Albert à 20 min · Arras à 25 min · sites de mémoire',
+          kb: { s0: 1.04, s1: 1.15, x0: -0.15, y0: 0, x1: 0.15, y1: 0 } },
+        { type: 'final', img: 'photo_gite/parties_communes/pc2.jpg', dur: 4.6,
+          eyebrow: 'Informations pratiques', title: 'Réservez votre séjour',
+          lignes: [
+              'Arrivée dès 17h · Départ avant 10h',
+              'Clés remises par le propriétaire',
+              'Linge de lit inclus · Serviettes +5 € / pers.',
+              '5 hébergements ou domaine complet (10 à 15 pers.)'
+          ],
+          contact: 'gitesailly@gmail.com · 06 81 73 80 43',
+          kb: { s0: 1.08, s1: 1.0, x0: 0, y0: 0, x1: 0, y1: 0 } }
+    ];
+
+    let debut = 0;
+    SCENES.forEach((scene, i) => {
+        scene.start = i === 0 ? 0 : debut - FONDU;
+        debut = scene.start + scene.dur;
+    });
+    const TOTAL = debut;
+
+    // ------------------------------------------------------------------
+    // Éléments de page
+    // ------------------------------------------------------------------
+    const canvas = document.getElementById('ecran');
+    const ctx = canvas.getContext('2d');
+    const wrap = document.getElementById('stage-wrap');
+    const btnPlay = document.getElementById('btn-play');
+    const btnReplay = document.getElementById('btn-replay');
+    const btn169 = document.getElementById('btn-169');
+    const btn916 = document.getElementById('btn-916');
+    const btnExport = document.getElementById('btn-export');
+    const scrub = document.getElementById('scrub');
+    const temps = document.getElementById('temps');
+    const statusEl = document.getElementById('status');
+
+    function setStatus(texte, classe) {
+        statusEl.textContent = texte;
+        statusEl.className = 'status' + (classe ? ' ' + classe : '');
+    }
+
+    // ------------------------------------------------------------------
+    // Chargement + réduction des photos (limite mémoire, rendu fluide)
+    // ------------------------------------------------------------------
+    const COTE_MAX = 2600;
+    const images = new Map();
+
+    function chargerImage(src) {
+        return new Promise(resolve => {
+            const img = new Image();
+            img.decoding = 'async';
+            img.onload = () => {
+                const ratio = Math.min(1, COTE_MAX / Math.max(img.naturalWidth, img.naturalHeight));
+                const c = document.createElement('canvas');
+                c.width = Math.round(img.naturalWidth * ratio);
+                c.height = Math.round(img.naturalHeight * ratio);
+                const cctx = c.getContext('2d');
+                cctx.imageSmoothingQuality = 'high';
+                cctx.drawImage(img, 0, 0, c.width, c.height);
+                images.set(src, c);
+                resolve(true);
+            };
+            img.onerror = () => {
+                console.warn('Photo introuvable :', src);
+                resolve(false);
+            };
+            img.src = src;
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Outils de dessin
+    // ------------------------------------------------------------------
+    const clamp01 = v => Math.max(0, Math.min(1, v));
+    const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const easeOut = t => 1 - Math.pow(1 - t, 3);
+    const lerp = (a, b, t) => a + (b - a) * t;
+
+    function dessinerPhoto(scene, local, alpha) {
+        const W = canvas.width, H = canvas.height;
+        const img = images.get(scene.img);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        if (!img) {
+            const g = ctx.createLinearGradient(0, 0, W, H);
+            g.addColorStop(0, C.sauge);
+            g.addColorStop(1, C.anthracite);
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, W, H);
+            ctx.restore();
+            return;
+        }
+        const p = easeInOut(clamp01(local / (scene.dur + FONDU)));
+        const k = scene.kb;
+        const echelle = lerp(k.s0, k.s1, p);
+        const couverture = Math.max(W / img.width, H / img.height) * echelle;
+        const dw = img.width * couverture;
+        const dh = img.height * couverture;
+        const margeX = (dw - W) / 2;
+        const margeY = (dh - H) / 2;
+        const x = -margeX + lerp(k.x0, k.x1, p) * margeX;
+        const y = -margeY + lerp(k.y0, k.y1, p) * margeY;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, x, y, dw, dh);
+        ctx.restore();
+    }
+
+    function espacement(valeur) {
+        if ('letterSpacing' in ctx) ctx.letterSpacing = valeur;
+    }
+
+    function couperTexte(texte, largeurMax) {
+        const mots = texte.split(' ');
+        const lignes = [];
+        let ligne = '';
+        mots.forEach(mot => {
+            const essai = ligne ? ligne + ' ' + mot : mot;
+            if (ctx.measureText(essai).width > largeurMax && ligne) {
+                lignes.push(ligne);
+                ligne = mot;
+            } else {
+                ligne = essai;
+            }
+        });
+        if (ligne) lignes.push(ligne);
+        return lignes;
+    }
+
+    function pastille(texte, x, y, u, fond, couleur, centre) {
+        ctx.font = `600 ${30 * u}px ${SANS}`;
+        espacement('0.02em');
+        const padX = 26 * u, h = 58 * u;
+        const w = ctx.measureText(texte).width + padX * 2;
+        const x0 = centre ? x - w / 2 : x;
+        ctx.fillStyle = fond;
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x0, y, w, h, h / 2);
+        else ctx.rect(x0, y, w, h);
+        ctx.fill();
+        ctx.fillStyle = couleur;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.fillText(texte, x0 + padX, y + h / 2 + 1 * u);
+        ctx.textBaseline = 'alphabetic';
+        return w;
+    }
+
+    // Opacité/décalage d'apparition du texte dans une scène
+    function animTexte(local, dur, retard) {
+        const entree = easeOut(clamp01((local - retard) / 0.7));
+        const sortie = 1 - clamp01((local - (dur - FONDU - 0.35)) / 0.45);
+        return { a: entree * sortie, dy: (1 - entree) * 26 };
+    }
+
+    function dessinerMarque(u, alpha) {
+        const W = canvas.width;
+        const vertical = canvas.height > W;
+        const m = (vertical ? 80 : 84) * u;
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.92;
+        ctx.fillStyle = C.lin;
+        ctx.font = `700 ${26 * u}px ${SANS}`;
+        espacement('0.24em');
+        ctx.textAlign = 'left';
+        ctx.fillText('GÎTE SAILLY', m + 30 * u, m + 22 * u);
+        ctx.fillStyle = C.bois;
+        ctx.beginPath();
+        ctx.arc(m + 9 * u, m + 13 * u, 8 * u, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    function voileBas(alpha) {
+        const W = canvas.width, H = canvas.height;
+        const vertical = H > W;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const g = ctx.createLinearGradient(0, H * (vertical ? 0.38 : 0.3), 0, H);
+        g.addColorStop(0, 'rgba(30, 33, 36, 0)');
+        g.addColorStop(0.55, 'rgba(30, 33, 36, 0.45)');
+        g.addColorStop(1, 'rgba(30, 33, 36, 0.78)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        const h = ctx.createLinearGradient(0, 0, 0, H * 0.22);
+        h.addColorStop(0, 'rgba(30, 33, 36, 0.35)');
+        h.addColorStop(1, 'rgba(30, 33, 36, 0)');
+        ctx.fillStyle = h;
+        ctx.fillRect(0, 0, W, H * 0.22);
+        ctx.restore();
+    }
+
+    // ------------------------------------------------------------------
+    // Scènes
+    // ------------------------------------------------------------------
+    function sceneStandard(scene, local, alpha, u) {
+        const W = canvas.width, H = canvas.height;
+        const vertical = H > W;
+        dessinerPhoto(scene, local, alpha);
+        voileBas(alpha);
+        dessinerMarque(u, alpha);
+
+        const marge = (vertical ? 80 : 110) * u;
+        const largeurMax = W - marge * 2;
+        let y = H - (vertical ? 300 : 130) * u;
+
+        // Construction de bas en haut : prix, sous-titre, titre, sur-titre
+        const blocs = [];
+        if (scene.prix) blocs.push({ type: 'prix', h: 58 * u, gap: 28 * u, retard: 0.75 });
+        ctx.font = `400 ${(vertical ? 36 : 34) * u}px ${SANS}`;
+        espacement('0');
+        const lignesSub = couperTexte(scene.sub, largeurMax);
+        blocs.push({ type: 'sub', lignes: lignesSub, taille: (vertical ? 36 : 34) * u, h: lignesSub.length * (vertical ? 50 : 48) * u, gap: 22 * u, retard: 0.6 });
+        const tailleTitre = (vertical ? 86 : 92) * u;
+        ctx.font = `700 ${tailleTitre}px ${SERIF}`;
+        const lignesTitre = couperTexte(scene.title, largeurMax);
+        blocs.push({ type: 'titre', lignes: lignesTitre, taille: tailleTitre, h: lignesTitre.length * tailleTitre * 1.16, gap: 24 * u, retard: 0.4 });
+        blocs.push({ type: 'eyebrow', h: 30 * u, gap: 0, retard: 0.25 });
+
+        ctx.save();
+        ctx.textAlign = 'left';
+        blocs.forEach(b => {
+            const { a, dy } = animTexte(local, scene.dur, b.retard);
+            ctx.globalAlpha = alpha * a;
+            const base = y + dy * u;
+            if (b.type === 'prix') {
+                pastille(scene.prix, marge, base - b.h, u, C.sauge, '#ffffff', false);
+            } else if (b.type === 'sub') {
+                ctx.font = `400 ${b.taille}px ${SANS}`;
+                espacement('0.01em');
+                ctx.fillStyle = 'rgba(250, 248, 244, 0.92)';
+                b.lignes.forEach((l, i) => {
+                    ctx.fillText(l, marge, base - b.h + (i + 1) * (b.h / b.lignes.length) - 12 * u);
+                });
+            } else if (b.type === 'titre') {
+                ctx.font = `700 ${b.taille}px ${SERIF}`;
+                espacement('-0.015em');
+                ctx.fillStyle = '#ffffff';
+                ctx.shadowColor = 'rgba(0, 0, 0, 0.25)';
+                ctx.shadowBlur = 24 * u;
+                b.lignes.forEach((l, i) => {
+                    ctx.fillText(l, marge, base - b.h + (i + 1) * b.taille * 1.16 - b.taille * 0.2);
+                });
+                ctx.shadowBlur = 0;
+            } else {
+                ctx.font = `700 ${24 * u}px ${SANS}`;
+                espacement('0.28em');
+                ctx.fillStyle = '#e2c9a8';
+                ctx.fillText(scene.eyebrow.toUpperCase(), marge, base);
+                ctx.fillStyle = C.bois;
+                ctx.fillRect(marge, base + 16 * u, 56 * u, 3 * u);
+            }
+            y -= b.h + b.gap;
+        });
+        ctx.restore();
+    }
+
+    function sceneIntro(scene, local, alpha, u) {
+        const W = canvas.width, H = canvas.height;
+        dessinerPhoto(scene, local, alpha);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.1, W / 2, H / 2, Math.max(W, H) * 0.75);
+        g.addColorStop(0, 'rgba(30, 33, 36, 0.42)');
+        g.addColorStop(1, 'rgba(30, 33, 36, 0.72)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+
+        const vertical = H > W;
+        const largeurMax = W - (vertical ? 140 : 300) * u;
+        const cx = W / 2;
+        ctx.save();
+        ctx.textAlign = 'center';
+
+        let t = animTexte(local, scene.dur, 0.35);
+        ctx.globalAlpha = alpha * t.a;
+        ctx.font = `700 ${24 * u}px ${SANS}`;
+        espacement('0.3em');
+        ctx.fillStyle = '#e2c9a8';
+        const yCentre = H / 2;
+        ctx.fillText(scene.eyebrow.toUpperCase(), cx, yCentre - 150 * u + t.dy * u);
+
+        t = animTexte(local, scene.dur, 0.6);
+        ctx.globalAlpha = alpha * t.a;
+        const taille = (vertical ? 96 : 112) * u;
+        ctx.font = `700 ${taille}px ${SERIF}`;
+        espacement('-0.02em');
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
+        ctx.shadowBlur = 30 * u;
+        const lignes = couperTexte(scene.title, largeurMax);
+        const hTitre = lignes.length * taille * 1.15;
+        lignes.forEach((l, i) => {
+            ctx.fillText(l, cx, yCentre - hTitre / 2 + (i + 0.8) * taille * 1.15 + t.dy * u);
+        });
+        ctx.shadowBlur = 0;
+
+        t = animTexte(local, scene.dur, 1.0);
+        ctx.globalAlpha = alpha * t.a;
+        const largeurTrait = 90 * u * easeOut(clamp01((local - 1.0) / 0.8));
+        ctx.fillStyle = C.bois;
+        ctx.fillRect(cx - largeurTrait / 2, yCentre + hTitre / 2 + 34 * u, largeurTrait, 3 * u);
+        ctx.font = `400 ${(vertical ? 34 : 32) * u}px ${SANS}`;
+        espacement('0.01em');
+        ctx.fillStyle = 'rgba(250, 248, 244, 0.92)';
+        couperTexte(scene.sub, largeurMax).forEach((l, i) => {
+            ctx.fillText(l, cx, yCentre + hTitre / 2 + 100 * u + i * 46 * u + t.dy * u);
+        });
+        ctx.restore();
+    }
+
+    function sceneFinale(scene, local, alpha, u) {
+        const W = canvas.width, H = canvas.height;
+        const vertical = H > W;
+        // Fond lin, photo en filigrane
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = C.lin;
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+        dessinerPhoto(scene, local, alpha * 0.16);
+
+        const cx = W / 2;
+        const largeurCarte = Math.min(W - (vertical ? 100 : 240) * u, 1180 * u);
+        const largeurTexte = largeurCarte - 140 * u;
+        ctx.save();
+        ctx.textAlign = 'center';
+
+        // Carte blanche
+        ctx.font = `400 ${(vertical ? 36 : 34) * u}px ${SANS}`;
+        const lignesInfo = [];
+        scene.lignes.forEach(l => couperTexte(l, largeurTexte).forEach(x => lignesInfo.push(x)));
+        const pasInfo = (vertical ? 62 : 58) * u;
+        const tailleTitre = (vertical ? 82 : 86) * u;
+        ctx.font = `700 ${tailleTitre}px ${SERIF}`;
+        const lignesTitre = couperTexte(scene.title, largeurTexte);
+        const hCarte = 120 * u + 60 * u + lignesTitre.length * tailleTitre * 1.15 + 50 * u + lignesInfo.length * pasInfo + 60 * u + 64 * u + 100 * u;
+        const yCarte = (H - hCarte) / 2;
+        const apparition = easeOut(clamp01((local - 0.15) / 0.8));
+        ctx.globalAlpha = alpha * apparition;
+        ctx.shadowColor = 'rgba(35, 38, 41, 0.14)';
+        ctx.shadowBlur = 60 * u;
+        ctx.shadowOffsetY = 20 * u;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        const xCarte = cx - largeurCarte / 2;
+        const yC = yCarte + (1 - apparition) * 30 * u;
+        if (ctx.roundRect) ctx.roundRect(xCarte, yC, largeurCarte, hCarte, 36 * u);
+        else ctx.rect(xCarte, yC, largeurCarte, hCarte);
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.06)';
+        ctx.lineWidth = 2 * u;
+        ctx.stroke();
+
+        let y = yC + 120 * u;
+        let t = animTexte(local, scene.dur + 10, 0.45);
+        ctx.globalAlpha = alpha * t.a;
+        ctx.font = `700 ${24 * u}px ${SANS}`;
+        espacement('0.28em');
+        ctx.fillStyle = C.bois;
+        ctx.fillText(scene.eyebrow.toUpperCase(), cx, y + t.dy * u);
+        y += 60 * u;
+
+        t = animTexte(local, scene.dur + 10, 0.65);
+        ctx.globalAlpha = alpha * t.a;
+        ctx.font = `700 ${tailleTitre}px ${SERIF}`;
+        espacement('-0.015em');
+        ctx.fillStyle = C.anthracite;
+        lignesTitre.forEach(l => {
+            y += tailleTitre * 1.15;
+            ctx.fillText(l, cx, y - tailleTitre * 0.2 + t.dy * u);
+        });
+        y += 50 * u;
+
+        ctx.font = `400 ${(vertical ? 36 : 34) * u}px ${SANS}`;
+        espacement('0.005em');
+        lignesInfo.forEach((l, i) => {
+            const ti = animTexte(local, scene.dur + 10, 0.9 + i * 0.18);
+            ctx.globalAlpha = alpha * ti.a;
+            ctx.fillStyle = '#3d4248';
+            y += pasInfo;
+            ctx.fillText(l, cx, y - pasInfo * 0.3 + ti.dy * u);
+        });
+        y += 60 * u;
+
+        t = animTexte(local, scene.dur + 10, 1.9);
+        ctx.globalAlpha = alpha * t.a;
+        ctx.font = `600 ${30 * u}px ${SANS}`;
+        const largeurPastille = ctx.measureText(scene.contact).width + 52 * u;
+        if (largeurPastille <= largeurTexte + 60 * u) {
+            pastille(scene.contact, cx, y + t.dy * u, u, C.sauge, '#ffffff', true);
+        } else {
+            // Vertical étroit : contact sur deux lignes
+            scene.contact.split(' · ').forEach((morceau, i) => {
+                pastille(morceau, cx, y + i * 72 * u + t.dy * u, u, C.sauge, '#ffffff', true);
+            });
+        }
+        ctx.restore();
+    }
+
+    // ------------------------------------------------------------------
+    // Rendu d'une image à l'instant t
+    // ------------------------------------------------------------------
+    function rendre(t) {
+        const W = canvas.width, H = canvas.height;
+        const u = Math.min(W, H) / 1080;
+        ctx.fillStyle = C.lin;
+        ctx.fillRect(0, 0, W, H);
+
+        SCENES.forEach((scene, i) => {
+            const local = t - scene.start;
+            if (local < 0 || local > scene.dur) return;
+            const alpha = i === 0 ? easeOut(clamp01(local / 0.6)) : easeInOut(clamp01(local / FONDU));
+            if (scene.type === 'intro') sceneIntro(scene, local, alpha, u);
+            else if (scene.type === 'final') sceneFinale(scene, local, alpha, u);
+            else sceneStandard(scene, local, alpha, u);
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Horloge, lecture, format
+    // ------------------------------------------------------------------
+    let t = 0;
+    let lecture = false;
+    let dernier = 0;
+    let enregistreur = null;
+
+    function majInterface() {
+        btnPlay.textContent = lecture ? '⏸ Pause' : '▶ Lecture';
+        scrub.value = Math.round((t / TOTAL) * 1000);
+        temps.textContent = `${t.toFixed(1).replace('.', ',')} s / ${TOTAL.toFixed(1).replace('.', ',')} s`;
+    }
+
+    function boucle(ts) {
+        if (lecture) {
+            const dt = Math.min(0.1, (ts - dernier) / 1000);
+            t += dt;
+            if (t >= TOTAL) {
+                t = TOTAL;
+                lecture = false;
+                if (enregistreur && enregistreur.state === 'recording') {
+                    setTimeout(() => enregistreur.stop(), 250);
+                }
+            }
+        }
+        dernier = ts;
+        rendre(t);
+        majInterface();
+        requestAnimationFrame(boucle);
+    }
+
+    function jouer() {
+        if (t >= TOTAL) t = 0;
+        lecture = true;
+        dernier = performance.now();
+    }
+
+    btnPlay.addEventListener('click', () => {
+        if (enregistreur) return;
+        lecture ? (lecture = false) : jouer();
+    });
+    btnReplay.addEventListener('click', () => {
+        if (enregistreur) return;
+        t = 0;
+        jouer();
+    });
+    scrub.addEventListener('input', () => {
+        if (enregistreur) return;
+        t = (Number(scrub.value) / 1000) * TOTAL;
+    });
+
+    function changerFormat(vertical) {
+        if (enregistreur) return;
+        canvas.width = vertical ? 1080 : 1920;
+        canvas.height = vertical ? 1920 : 1080;
+        wrap.classList.toggle('vertical', vertical);
+        btn169.setAttribute('aria-pressed', String(!vertical));
+        btn916.setAttribute('aria-pressed', String(vertical));
+    }
+    btn169.addEventListener('click', () => changerFormat(false));
+    btn916.addEventListener('click', () => changerFormat(true));
+
+    document.addEventListener('keydown', e => {
+        if (e.code === 'Space' && e.target === document.body) {
+            e.preventDefault();
+            btnPlay.click();
+        }
+    });
+
+    // ------------------------------------------------------------------
+    // Export vidéo (MediaRecorder) : MP4 si le navigateur le permet, sinon WebM
+    // ------------------------------------------------------------------
+    function formatExport() {
+        const candidats = [
+            { mime: 'video/mp4;codecs=avc1.640028', ext: 'mp4' },
+            { mime: 'video/mp4', ext: 'mp4' },
+            { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+            { mime: 'video/webm', ext: 'webm' }
+        ];
+        if (typeof MediaRecorder === 'undefined') return null;
+        return candidats.find(c => MediaRecorder.isTypeSupported(c.mime)) || null;
+    }
+
+    btnExport.addEventListener('click', () => {
+        if (enregistreur) return;
+        if (location.protocol === 'file:') {
+            setStatus('Export impossible en ouvrant le fichier directement (sécurité du navigateur). Lancez « python -m http.server 8000 » dans le dossier du projet, puis ouvrez http://localhost:8000/promo-video.html.', 'warn');
+            return;
+        }
+        const format = formatExport();
+        if (!format || !canvas.captureStream) {
+            setStatus('Ce navigateur ne permet pas l’export. Utilisez Chrome ou Edge récent.', 'warn');
+            return;
+        }
+        let flux;
+        try {
+            flux = canvas.captureStream(30);
+            enregistreur = new MediaRecorder(flux, { mimeType: format.mime, videoBitsPerSecond: 12000000 });
+        } catch (err) {
+            console.error(err);
+            enregistreur = null;
+            setStatus('Export refusé par le navigateur : ' + err.message, 'warn');
+            return;
+        }
+        const morceaux = [];
+        enregistreur.ondataavailable = e => { if (e.data && e.data.size) morceaux.push(e.data); };
+        enregistreur.onstop = () => {
+            flux.getTracks().forEach(piste => piste.stop());
+            const blob = new Blob(morceaux, { type: format.mime.split(';')[0] });
+            const lien = document.createElement('a');
+            const orientation = canvas.height > canvas.width ? '9x16' : '16x9';
+            lien.href = URL.createObjectURL(blob);
+            lien.download = `gite-sailly-promo-${orientation}.${format.ext}`;
+            document.body.appendChild(lien);
+            lien.click();
+            lien.remove();
+            setTimeout(() => URL.revokeObjectURL(lien.href), 5000);
+            setStatus(`Vidéo exportée (${format.ext.toUpperCase()}, ${canvas.width}×${canvas.height}, ${(blob.size / 1048576).toFixed(1).replace('.', ',')} Mo).`, 'ok');
+            enregistreur = null;
+            [btnPlay, btnReplay, btn169, btn916, btnExport, scrub].forEach(el => { el.disabled = false; });
+        };
+        [btnPlay, btnReplay, btn169, btn916, btnExport, scrub].forEach(el => { el.disabled = true; });
+        setStatus(`Enregistrement en cours (${TOTAL.toFixed(0)} s, temps réel) — gardez cet onglet au premier plan…`);
+        t = 0;
+        rendre(0);
+        enregistreur.start(250);
+        jouer();
+    });
+
+    // ------------------------------------------------------------------
+    // Démarrage : polices + photos, puis première image
+    // ------------------------------------------------------------------
+    requestAnimationFrame(boucle);
+    const polices = document.fonts && document.fonts.load
+        ? Promise.all([
+            document.fonts.load(`700 80px 'Merriweather'`),
+            document.fonts.load(`400 30px 'Open Sans'`),
+            document.fonts.load(`600 30px 'Open Sans'`),
+            document.fonts.load(`700 30px 'Open Sans'`)
+        ]).catch(() => null)
+        : Promise.resolve();
+    const sources = [...new Set(SCENES.map(s => s.img))];
+    Promise.all([polices, ...sources.map(chargerImage)]).then(resultats => {
+        const manquantes = sources.filter(src => !images.has(src));
+        if (manquantes.length) {
+            setStatus('Photos introuvables : ' + manquantes.join(', '), 'warn');
+        } else {
+            setStatus(`Prêt · ${sources.length} photos du gîte · ${TOTAL.toFixed(1).replace('.', ',')} s. Espace = lecture / pause.`);
+        }
+    });
+})();
+</script>
+</body>
+</html>
