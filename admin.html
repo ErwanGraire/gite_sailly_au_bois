@@ -447,6 +447,14 @@
                 <textarea id="refus-message-client" rows="3" maxlength="500" required style="width: 100%; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; font-size: 0.85rem; box-sizing: border-box; resize: vertical;" placeholder="Expliquez la raison du refus..."></textarea>
             </div>
 
+            <div id="refus-bloc-acompte" style="display: none; margin-bottom: 20px; padding: 12px 14px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; font-size: 0.85rem; color: #166534;">
+                <label style="display: flex; gap: 8px; align-items: flex-start; cursor: pointer;">
+                    <input type="checkbox" id="refus-rembourser" checked style="margin-top: 3px;">
+                    <span><strong>Rembourser l'acompte</strong> (<span id="refus-montant-acompte"></span>) via Stripe.<br>
+                    <small style="color:#475569;">Décochez uniquement si le client annule lui-même un séjour déjà accepté : l'acompte reste acquis (CGV art. 7).</small></span>
+                </label>
+            </div>
+
             <div style="display: flex; justify-content: flex-end; gap: 10px;">
                 <button type="button" onclick="fermerModalRefus()" class="btn-action btn-suppr" style="padding: 9px 16px;">Conserver la demande</button>
                 <button type="submit" class="btn-action btn-refuser" style="padding: 9px 18px;">Confirmer l'annulation</button>
@@ -456,6 +464,7 @@
 </div>
 
 <script src="auth-utils.js"></script>
+<script src="tarifs.js"></script>
 <script src="calendrier.js"></script>
 <script type="module" src="admin.js"></script>
 </body>

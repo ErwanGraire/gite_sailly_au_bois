@@ -1,9 +1,7 @@
 import { db } from './firebase-config.js';
 import {
     collection,
-    doc,
-    getDocs,
-    writeBatch
+    getDocs
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 
 // Collection publique ne contenant AUCUNE donnée personnelle : logement, dates, statut.
@@ -245,10 +243,12 @@ function mettreAJourEstimationReservation() {
         return;
     }
 
-    const formatEuros = montant => `${montant.toLocaleString('fr-FR')} €`;
+    const formatEuros = montant => `${montant.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} €`;
+    const { acompteCentimes, soldeCentimes } = window.calculerAcompte(tarif.prixTotal);
     estimation.textContent = `Estimation pour ${nuits} nuit${nuits > 1 ? 's' : ''} : ${formatEuros(tarif.prixHebergement)} pour l’hébergement` +
         (serviettes.checked ? ` + ${formatEuros(tarif.prixServiettes)} de serviettes` : '') +
-        `, soit ${formatEuros(tarif.total)} au total.`;
+        `, soit ${formatEuros(tarif.total)} au total. ` +
+        `Acompte de 30 % payé en ligne : ${formatEuros(acompteCentimes / 100)} · solde sur place : ${formatEuros(soldeCentimes / 100)}.`;
 }
 
 function configurerOccupationEtEstimation() {
@@ -418,104 +418,56 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
 
-            // 4. Enregistrement Firestore : réservation privée + créneau public, en une écriture atomique
-            const profil = window.utilisateurFirebase || {};
-            const telephone = typeof profil.telephone === 'string' && estTelephoneValide(profil.telephone)
-                ? profil.telephone
-                : '';
-            const nouvelleReservation = {
-                uid: utilisateurConnecte.uid,
-                nom: nom,
-                email: utilisateurConnecte.email || email,
-                telephone: telephone,
-                logement: logementChoisi,
-                dateArrivee: inputArrivee.value,
-                dateDepart: inputDepart.value,
-                nbPersonnes: estimationPrix.nbPersonnes,
-                nombreNuits: nuits,
-                optionServiettes: estimationPrix.optionServiettes,
-                prixServiettes: estimationPrix.prixServiettes,
-                prixTotal: estimationPrix.prixTotal,
-                statut: 'en-attente',
-                message: message,
-                dateCreation: new Date().toISOString()
-            };
-
-            try {
-                const reservationRef = doc(collection(db, 'reservations'));
-                const creneauPublic = {
-                    logement: nouvelleReservation.logement,
-                    dateArrivee: nouvelleReservation.dateArrivee,
-                    dateDepart: nouvelleReservation.dateDepart,
-                    statut: nouvelleReservation.statut
-                };
-                const batch = writeBatch(db);
-                batch.set(reservationRef, nouvelleReservation);
-                batch.set(doc(db, COLLECTION_DISPONIBILITES, reservationRef.id), creneauPublic);
-                await batch.commit();
-                reservationsData.push({ ...creneauPublic, id: reservationRef.id });
-                window.reservationsData = reservationsData;
-            } catch (error) {
-                console.error('Impossible d’enregistrer la réservation dans Firestore:', error);
-                afficherErreur('Impossible d’enregistrer la demande dans Firebase. Veuillez réessayer.');
+            // 4. Paiement de l'acompte : le serveur recalcule le prix, bloque les dates
+            //    puis renvoie l'adresse de la page de paiement Stripe.
+            if (!document.getElementById('booking-cgv')?.checked) {
+                afficherErreur('Veuillez accepter les conditions générales de vente pour continuer.');
                 return;
             }
+            const boutonEnvoi = form.querySelector('[type="submit"]');
+            if (boutonEnvoi) boutonEnvoi.disabled = true;
+            cacherErreur();
+            afficherSucces('Préparation du paiement sécurisé…');
 
-            const detailSejour = [
-                `Hébergement : ${logementChoisi}`,
-                `Dates : du ${inputArrivee.value} au ${inputDepart.value} (${nuits} nuit${nuits > 1 ? 's' : ''})`,
-                `Nombre de personnes : ${estimationPrix.nbPersonnes}`,
-                `Linge de lit : inclus`,
-                `Serviettes : ${optionServiettes ? `Oui (+${estimationPrix.prixServiettes.toLocaleString('fr-FR')} €)` : 'Non'}`,
-                `Montant total estimé : ${estimationPrix.prixTotal.toLocaleString('fr-FR')} €`
-            ].join('\n');
-            const erreursEmail = [];
-            if (!window.emailjs || typeof window.emailjs.send !== 'function') {
-                erreursEmail.push('EmailJS est indisponible');
-                console.error('Les notifications de réservation n’ont pas été envoyées : EmailJS est indisponible.');
-            } else {
-                try {
-                    await window.emailjs.send('service_p3hgn5k', 'template_dy98wud', {
-                        type_notification: 'Nouvelle demande de réservation',
-                        nom_contact: nom,
-                        email_contact: email,
-                        tel_contact: telephone || 'Non renseigné',
-                        contenu_details: `${detailSejour}${message ? `\nRemarque : ${message}` : ''}`
-                    });
-                } catch (error) {
-                    console.error('Impossible d’envoyer l’alerte de réservation au propriétaire:', error);
-                    erreursEmail.push('l’alerte au propriétaire');
+            try {
+                const jeton = await utilisateurConnecte.getIdToken();
+                const reponse = await fetch('/.netlify/functions/creer-paiement', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jeton}` },
+                    body: JSON.stringify({
+                        nom,
+                        logement: logementChoisi,
+                        dateArrivee: inputArrivee.value,
+                        dateDepart: inputDepart.value,
+                        nbPersonnes: estimationPrix.nbPersonnes,
+                        optionServiettes,
+                        message
+                    })
+                });
+                const resultat = await reponse.json().catch(() => ({}));
+                if (!reponse.ok || typeof resultat.url !== 'string' || !resultat.url.startsWith('https://checkout.stripe.com/')) {
+                    throw new Error(resultat.erreur || 'Le paiement n’a pas pu être préparé. Réessayez.');
                 }
-
-                try {
-                    await window.emailjs.send('service_p3hgn5k', 'template_8ng5jpb', {
-                        email_destinataire: email,
-                        sujet: 'Demande de réservation reçue — Une étape à Sailly-Au-Bois',
-                        to_name: nom,
-                        message_intro: `Nous avons bien reçu votre demande pour "${logementChoisi}". Elle reste en attente de confirmation par le propriétaire.`,
-                        details_complementaires: detailSejour,
-                        action_button_text: 'Consulter mon espace client',
-                        action_link: `${window.location.origin}/mon-compte.html`,
-                        message_outro: 'Vous serez informé dès que le propriétaire aura étudié votre demande. Rappel : arrivée à partir de 17h, départ avant 10h, remise des clés par le propriétaire.'
-                    });
-                } catch (error) {
-                    console.error('Impossible d’envoyer le récapitulatif de réservation au client:', error);
-                    erreursEmail.push('le récapitulatif client');
-                }
+                window.location.href = resultat.url;
+            } catch (error) {
+                console.error('Création du paiement impossible :', error);
+                const messageSucces = document.getElementById('message-succes-dates');
+                if (messageSucces) messageSucces.style.display = 'none';
+                afficherErreur(error.message);
+                if (boutonEnvoi) boutonEnvoi.disabled = false;
+                await chargerReservations();
             }
-
-            mettreAJourDatesIndisponibles();
-            const messageConfirmation = `✅ Votre demande de séjour est enregistrée.\n${detailSejour}` +
-                (erreursEmail.length ? `\n\nL’envoi de ${erreursEmail.join(' et ')} a échoué. Votre demande reste bien enregistrée dans votre espace client.` : '');
-            afficherSucces(messageConfirmation);
-
-            setTimeout(() => {
-                window.location.href = 'mon-compte.html';
-            }, 5000);
         });
     }
 
     if (typeof gererAffichageReservation === 'function') {
         gererAffichageReservation();
+    }
+
+    // Retour depuis la page Stripe sans paiement : les dates seront libérées automatiquement
+    const parametres = new URLSearchParams(window.location.search);
+    if (parametres.get('paiement') === 'annule') {
+        afficherErreur('Paiement interrompu : aucune somme n’a été débitée. Vous pouvez relancer votre demande ; les dates restent réservées pour vous pendant 30 minutes au maximum.');
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.hash}`);
     }
 });

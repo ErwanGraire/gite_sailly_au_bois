@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mentions légales | Une étape à Sailly-Au-Bois</title>
+    <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .legal-page { max-width: 850px; margin: 40px auto 80px; background: white; padding: 40px 50px; border-radius: 16px; box-shadow: 0 5px 25px rgba(0,0,0,0.05); border: 1px solid #eee; }
+        .legal-page h1 { font-family: var(--serif); color: var(--dark); font-size: 2.2rem; margin-bottom: 25px; border-bottom: 2px solid #f1f5f9; padding-bottom: 15px; }
+        .legal-page h2 { font-family: var(--serif); color: var(--primary); font-size: 1.35rem; margin-top: 35px; margin-bottom: 12px; }
+        .legal-page p, .legal-page li { color: #475569; line-height: 1.7; font-size: 0.95rem; }
+        .legal-page ul { margin: 10px 0 15px 20px; }
+        .a-completer { background: #fef3c7; color: #92400e; padding: 1px 6px; border-radius: 4px; font-weight: 600; }
+        @media (max-width: 600px) { .legal-page { padding: 28px 20px; margin: 24px 0 60px; } .legal-page h1 { font-size: 1.7rem; } }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <div class="container nav-container">
+        <a href="index.html" class="logo">
+            <div class="logo-icon">
+                <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2L2 7v10c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-10-5zm0 18c-4.41 0-8-3.59-8-8V8l8-4 8 4v4c0 4.41-3.59 8-8 8z"/>
+                </svg>
+            </div>
+            <span>Gîte Sailly</span>
+        </a>
+        <ul class="nav-links">
+            <li><a href="index.html">Accueil</a></li>
+            <li><a href="gite.html">Le Gîte</a></li>
+            <li><a href="decouvrir.html">Découvrir</a></li>
+            <li><a href="contact.html">Contact</a></li>
+            <li id="nav-auth-container" style="display: flex; align-items: center; gap: 15px;"></li>
+        </ul>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="legal-page">
+        <h1>Mentions légales</h1>
+
+        <h2>Éditeur du site</h2>
+        <p>
+            <span class="a-completer">[Nom et prénom ou raison sociale]</span><br>
+            2 rue Saint-Jean, 62111 Sailly-au-Bois<br>
+            SIRET : <span class="a-completer">[n° SIRET]</span><br>
+            E-mail : <a href="mailto:gitesailly@gmail.com">gitesailly@gmail.com</a> — Téléphone : 06 81 73 80 43<br>
+            Directeur de la publication : <span class="a-completer">[Nom et prénom]</span>
+        </p>
+
+        <h2>Hébergement du site</h2>
+        <p>Netlify, Inc. — 512 2nd Street, Suite 200, San Francisco, CA 94107, États-Unis — <a href="https://www.netlify.com" target="_blank" rel="noopener">netlify.com</a></p>
+
+        <h2>Prestataires techniques</h2>
+        <ul>
+            <li><strong>Comptes clients et base de données :</strong> Firebase (Google Ireland Limited, Gordon House, Barrow Street, Dublin 4, Irlande).</li>
+            <li><strong>Paiement en ligne :</strong> Stripe Payments Europe, Ltd. (1 Grand Canal Street Lower, Grand Canal Dock, Dublin, Irlande).</li>
+            <li><strong>Envoi des e-mails :</strong> EmailJS.</li>
+        </ul>
+
+        <h2>Propriété intellectuelle</h2>
+        <p>
+            Les textes et photographies du site sont la propriété de l'éditeur, sauf mention contraire.
+            Toute reproduction sans autorisation est interdite.
+        </p>
+
+        <h2>Données personnelles</h2>
+        <p>Voir la <a href="confidentialite.html">politique de confidentialité et de gestion des cookies</a>.</p>
+
+        <h2>Conditions de réservation</h2>
+        <p>Voir les <a href="cgv.html">conditions générales de vente</a>.</p>
+    </div>
+</div>
+
+<footer>
+    <div class="container">
+        <p>&copy; 2026 Une étape à Sailly-Au-Bois — <a href="mentions-legales.html" style="color: #94a3b8; text-decoration: underline;">Mentions légales</a> · <a href="cgv.html" style="color: #94a3b8; text-decoration: underline;">CGV</a> · <a href="confidentialite.html" style="color: #94a3b8; text-decoration: underline;">Confidentialité & Cookies</a></p>
+    </div>
+</footer>
+
+<script src="auth-utils.js"></script>
+<script src="cookies.js"></script>
+</body>
+</html>

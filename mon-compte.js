@@ -1,8 +1,10 @@
 let filtreActifClient = 'validees';
-let dernierEmailCompte = 0;
-const DELAI_EMAIL_COMPTE_MS = 10000;
+
+// Annulation en ligne non proposée (CGV) : le client contacte le propriétaire
+const BOUTON_CONTACT_ANNULATION = `<a class="btn-action btn-annuler" href="contact.html" title="Les annulations sont traitées par le propriétaire">Demander une annulation</a>`;
 
 document.addEventListener('DOMContentLoaded', function() {
+    afficherRetourPaiement();
     window.firebaseAuthReady.then(() => {
         chargerProfilEtReservations();
         const uploadInput = document.getElementById('upload-photo');
@@ -12,6 +14,24 @@ document.addEventListener('DOMContentLoaded', function() {
         alert('Impossible de vérifier votre session. Veuillez réessayer.');
     });
 });
+
+// Retour de Stripe (?paiement=ok) : le webhook enregistre le paiement en quelques secondes
+function afficherRetourPaiement() {
+    const parametres = new URLSearchParams(window.location.search);
+    if (parametres.get('paiement') !== 'ok') return;
+    window.history.replaceState(null, '', window.location.pathname);
+    filtreActifClient = 'attente';
+    document.querySelectorAll('.client-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === 'attente'));
+    const conteneur = document.getElementById('reservations-list');
+    const bandeau = document.createElement('div');
+    bandeau.setAttribute('role', 'status');
+    bandeau.style.cssText = 'margin-bottom:16px; padding:14px 16px; border-radius:12px; background:#f2f6ed; border-left:3px solid #6a7f4e; color:#2f3439; font-weight:600;';
+    bandeau.textContent = '✅ Acompte payé, merci ! Votre demande est transmise au propriétaire, qui vous répondra par e-mail. ' +
+        'En cas de refus, l’acompte vous sera intégralement remboursé.';
+    if (conteneur && conteneur.parentElement) conteneur.parentElement.insertBefore(bandeau, conteneur);
+    // Laisse au webhook Stripe le temps d'enregistrer le paiement, puis rafraîchit la liste
+    setTimeout(() => chargerProfilEtReservations(), 4000);
+}
 
 function recupererEmailActif() {
     const utilisateur = obtenirUtilisateurConnecte();
@@ -121,7 +141,7 @@ async function chargerProfilEtReservations() {
 
     // Comptage des onglets
     const tabValidees = mesReservations.filter(r => r.statut === 'confirmee');
-    const tabAttente = mesReservations.filter(r => r.statut === 'en-attente');
+    const tabAttente = mesReservations.filter(r => r.statut === 'en-attente' || r.statut === 'attente-paiement');
     const tabHistorique = mesReservations.filter(r => r.statut === 'annulee');
 
     const cVal = document.getElementById('client-count-validees');
@@ -169,13 +189,16 @@ async function chargerProfilEtReservations() {
         if (estValidee) {
             badgeHtml = `<span class="badge badge-valide">● Séjour confirmé</span>`;
             boutonInfos = idValide ? `<button class="btn-action" style="background:#0f172a; color:white;" onclick="ouvrirModalSejour('${reservationIdPourClic}')">🗝️ Consignes & Arrivée</button>` : '';
-            boutonAction = idValide ? `<button class="btn-action btn-annuler" onclick="demanderAnnulation('${reservationIdPourClic}')">Annuler le séjour</button>` : '';
+            boutonAction = BOUTON_CONTACT_ANNULATION;
         } else if (estAnnulee) {
             badgeHtml = `<span class="badge badge-annule">● Annulée</span>`;
             boutonAction = `<span style="color: #94a3b8; font-size: 0.8rem; font-style: italic;">Dossier clos</span>`;
+        } else if (res.statut === 'attente-paiement') {
+            badgeHtml = `<span class="badge badge-attente">● Paiement non finalisé</span>`;
+            boutonAction = `<span style="color: #94a3b8; font-size: 0.8rem; font-style: italic;">Sans paiement sous 30 min, la demande est retirée automatiquement.</span>`;
         } else {
             badgeHtml = `<span class="badge badge-attente">● En attente de validation</span>`;
-            boutonAction = idValide ? `<button class="btn-action btn-annuler" onclick="demanderAnnulation('${reservationIdPourClic}')">Annuler la demande</button>` : '';
+            boutonAction = BOUTON_CONTACT_ANNULATION;
         }
 
         let motifBloc = '';
@@ -221,6 +244,14 @@ function recapTarifaireClient(res) {
     if (infos.nbPersonnes !== null) morceaux.push(`👥 ${infos.nbPersonnes} pers.`);
     if (infos.optionServiettes !== null) morceaux.push(`🧺 Serviettes : ${infos.optionServiettes ? 'oui' : 'non'}`);
     if (infos.prixTotal !== null) morceaux.push(`💰 ${Number(infos.prixTotal).toLocaleString('fr-FR')} € (estimation)`);
+    const paiement = res.paiement;
+    const euros = c => `${(c / 100).toLocaleString('fr-FR')} €`;
+    if (paiement && paiement.statut === 'paye' && Number.isFinite(paiement.montantSoldeCentimes)) {
+        morceaux.push(`Acompte payé : ${euros(paiement.montantPayeCentimes ?? paiement.montantAcompteCentimes)}`);
+        morceaux.push(`Solde sur place : ${euros(paiement.montantSoldeCentimes)}`);
+    } else if (paiement && paiement.statut === 'rembourse' && Number.isFinite(paiement.montantRembourseCentimes)) {
+        morceaux.push(`Acompte remboursé : ${euros(paiement.montantRembourseCentimes)}`);
+    }
     if (!morceaux.length) return '';
     return `<p style="font-size: 0.85rem; color: #475569; margin: 6px 0;">${echapperHTML(morceaux.join(' · '))}</p>`;
 }
@@ -355,90 +386,6 @@ async function changerMotDePasse() {
     }
 }
 
-// 5. ANNULATION PAR LE CLIENT AVEC ALERTE HÔTE
-async function demanderAnnulation(resId) {
-    const motif = prompt("Indiquez la raison de votre annulation pour l'hôte :");
-    if (motif === null) return;
-
-    const motifSaisi = motif.trim();
-    if (motifSaisi.length > 500 || contientContenuDangereux(motifSaisi)) {
-        alert('Le motif doit faire au maximum 500 caractères et ne pas contenir de balisage HTML.');
-        return;
-    }
-
-    let reservationAnnulee;
-    try {
-        const [{ db }, firestoreSdk] = await Promise.all([
-            import('./firebase-config.js'),
-            import('https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js')
-        ]);
-        const reservationRef = firestoreSdk.doc(db, 'reservations', resId);
-        const reservationSnapshot = await firestoreSdk.getDoc(reservationRef);
-        if (!reservationSnapshot.exists()) {
-            alert('Cette réservation est introuvable.');
-            return;
-        }
-        reservationAnnulee = {
-            ...reservationSnapshot.data(),
-            id: resId,
-            statut: 'annulee',
-            motifAnnulation: motifSaisi || 'Annulé par le client'
-        };
-        const batch = firestoreSdk.writeBatch(db);
-        batch.update(reservationRef, {
-            statut: reservationAnnulee.statut,
-            motifAnnulation: reservationAnnulee.motifAnnulation
-        });
-        // Libère le créneau sur le calendrier public (collection sans données personnelles)
-        batch.update(firestoreSdk.doc(db, 'disponibilites', resId), { statut: 'annulee' });
-        try {
-            await batch.commit();
-        } catch (erreurBatch) {
-            // Ancienne réservation sans créneau public : on annule au moins la réservation
-            console.warn('Créneau public introuvable, annulation de la réservation seule :', erreurBatch);
-            await firestoreSdk.updateDoc(reservationRef, {
-                statut: reservationAnnulee.statut,
-                motifAnnulation: reservationAnnulee.motifAnnulation
-            });
-        }
-        await chargerProfilEtReservations();
-    } catch (error) {
-        console.error('Impossible d’annuler la réservation dans Firestore:', error);
-        alert('Impossible d’enregistrer l’annulation. Veuillez réessayer.');
-        return;
-    }
-
-    envoyerAlerteAnnulationHote(reservationAnnulee);
-}
-
-function envoyerAlerteAnnulationHote(res) {
-    const infos = typeof window.extraireInfosTarifaires === 'function' ? window.extraireInfosTarifaires(res) : {};
-    const contenu = [
-        `Le client ${res.nom || 'Client'} (${res.email || ''}) a annulé sa réservation. Les dates ont été libérées sur le calendrier.`,
-        `Hébergement : ${res.logement || 'Domaine complet'}`,
-        `Dates : du ${res.dateArrivee || ''} au ${res.dateDepart || ''}`,
-        infos.nbPersonnes ? `Nombre de personnes : ${infos.nbPersonnes}` : '',
-        infos.prixTotal !== null && infos.prixTotal !== undefined ? `Montant total estimé : ${Number(infos.prixTotal).toLocaleString('fr-FR')} €` : '',
-        `Motif indiqué par le client : ${res.motifAnnulation || 'Non précisé'}`,
-        `Planning : ${window.location.origin}/admin.html`
-    ].filter(Boolean).join('\n');
-
-    envoyerEmailCompte({
-        type_notification: 'Annulation de séjour par le client',
-        nom_contact: String(res.nom || 'Client'),
-        email_contact: String(res.email || ''),
-        tel_contact: String(res.telephone || 'Non renseigné'),
-        contenu_details: contenu
-    }, 'template_dy98wud')
-        .then(() => {
-            alert("Votre séjour a bien été annulé. L'hôte en a été notifié par courriel.");
-        })
-        .catch(err => {
-            console.error("Erreur EmailJS :", err);
-            alert("Votre annulation a été enregistrée sur votre espace.");
-        });
-}
-
 // 6. PHOTO DE PROFIL
 function gererChangementPhoto(e) {
     const file = e.target.files[0];
@@ -501,19 +448,3 @@ function afficherMessage(elementId, texte, couleur) {
     setTimeout(() => { el.style.display = 'none'; }, 4000);
 }
 
-function envoyerEmailCompte(templateParams, templateId) {
-    if (!window.emailjs || typeof window.emailjs.send !== 'function') {
-        return Promise.reject(new Error('Le SDK EmailJS est indisponible.'));
-    }
-    if (Date.now() - dernierEmailCompte < DELAI_EMAIL_COMPTE_MS) {
-        return Promise.reject(new Error('Délai minimal entre les envois non respecté.'));
-    }
-    if (!templateParams || Object.values(templateParams).some(valeur =>
-        typeof valeur !== 'string' || valeur.length > 2000
-    )) {
-        return Promise.reject(new Error('Paramètres EmailJS invalides.'));
-    }
-
-    dernierEmailCompte = Date.now();
-    return window.emailjs.send('service_p3hgn5k', templateId, templateParams);
-}

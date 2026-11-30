@@ -5,7 +5,7 @@ rules_version = '2';
 //
 // Collections :
 //   users/{uid}             profil client (nom, téléphone, rôle). role == "admin" => propriétaire
-//   reservations/{id}       demande complète (nom, e-mail, téléphone, prix) : PRIVÉE
+//   reservations/{id}       demande complète (nom, e-mail, téléphone, prix, paiement) : PRIVÉE
 //   disponibilites/{id}     copie publique sans données personnelles (logement, dates, statut)
 //                           même identifiant que la réservation correspondante
 
@@ -27,43 +27,14 @@ service cloud.firestore {
       return request.auth.token.email;
     }
 
-    function logementValide(l) {
-      return l in [
-        'Domaine complet (5 logements)', 'Domaine complet',
-        'La Bergerie', "L'Écurie", "L'Étable", 'Le Pigeonnier', 'Le Grenier'
-      ];
+    // Données de paiement Stripe : écrites UNIQUEMENT par les fonctions Netlify (SDK Admin,
+    // qui ne passe pas par ces règles). Aucun navigateur ne peut les créer ni les modifier.
+    function paiementInchange() {
+      return request.resource.data.get('paiement', null) == resource.data.get('paiement', null);
     }
 
-    function dateValide(d) {
-      return d is string && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
-    }
-
-    function texteOptionnel(t, max) {
-      return t is string && t.size() <= max;
-    }
-
-    // Demande de réservation créée par un client connecté, pour lui-même
-    function demandeClientValide(d) {
-      return d.keys().hasOnly([
-          'uid', 'nom', 'email', 'telephone', 'logement', 'dateArrivee', 'dateDepart',
-          'nbPersonnes', 'nombreNuits', 'optionServiettes', 'prixServiettes', 'prixTotal',
-          'statut', 'message', 'dateCreation'
-        ])
-        && d.keys().hasAll(['uid', 'nom', 'email', 'logement', 'dateArrivee', 'dateDepart', 'statut'])
-        && d.uid == request.auth.uid
-        && d.email == emailConnecte()
-        && d.statut == 'en-attente'
-        && texteOptionnel(d.nom, 100) && d.nom.size() >= 2
-        && texteOptionnel(d.get('telephone', ''), 25)
-        && texteOptionnel(d.get('message', ''), 2000)
-        && logementValide(d.logement)
-        && dateValide(d.dateArrivee) && dateValide(d.dateDepart)
-        && d.dateDepart > d.dateArrivee
-        && d.nbPersonnes is int && d.nbPersonnes >= 1 && d.nbPersonnes <= 15
-        && d.optionServiettes is bool
-        && ((d.optionServiettes == true && d.prixServiettes == d.nbPersonnes * 5)
-            || (d.optionServiettes == false && d.prixServiettes == 0))
-        && d.prixTotal is number && d.prixTotal >= 0;
+    function acomptePaye() {
+      return resource.data.get('paiement', {}).get('statut', '') == 'paye';
     }
 
     // ---------- Profils utilisateurs ----------
@@ -83,47 +54,33 @@ service cloud.firestore {
     }
 
     // ---------- Réservations complètes (privées) ----------
+    // Les demandes client sont créées par la fonction Netlify "creer-paiement" (après
+    // recalcul du prix). L'annulation en ligne par le client n'est pas proposée.
     match /reservations/{reservationId} {
       // Le client voit ses propres demandes (requête where email == son e-mail), l'admin voit tout
       allow read: if estAdmin()
         || (estConnecte() && resource.data.email == emailConnecte());
 
+      // Admin : blocages manuels uniquement (jamais de champ "paiement")
       allow create: if estAdmin()
-        || (estConnecte() && demandeClientValide(request.resource.data));
+        && !request.resource.data.keys().hasAny(['paiement']);
 
-      // Le client peut uniquement annuler sa propre demande (statut + motif)
+      // Admin : validation, modification des infos. Une demande dont l'acompte est payé
+      // ne peut être annulée que par la fonction "rembourser-reservation".
       allow update: if estAdmin()
-        || (estConnecte()
-            && resource.data.email == emailConnecte()
-            && request.resource.data.statut == 'annulee'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut', 'motifAnnulation'])
-            && texteOptionnel(request.resource.data.get('motifAnnulation', ''), 500));
+        && paiementInchange()
+        && !(acomptePaye() && request.resource.data.statut == 'annulee');
 
-      // Validation, refus, suppression, blocage manuel : admin uniquement
-      allow delete: if estAdmin();
+      // Suppression interdite tant qu'un acompte payé n'a pas été remboursé
+      allow delete: if estAdmin() && !acomptePaye();
     }
 
     // ---------- Créneaux publics (aucune donnée personnelle) ----------
+    // Écrits par les fonctions Netlify et par l'admin (blocages manuels, synchronisation).
     match /disponibilites/{reservationId} {
       allow read: if true;
-
-      // Créé en même temps que la réservation (écriture groupée) et identique à celle-ci
-      allow create: if estAdmin()
-        || (estConnecte()
-            && request.resource.data.keys().hasOnly(['logement', 'dateArrivee', 'dateDepart', 'statut'])
-            && request.resource.data.statut == 'en-attente'
-            && getAfter(/databases/$(database)/documents/reservations/$(reservationId)).data.uid == request.auth.uid
-            && getAfter(/databases/$(database)/documents/reservations/$(reservationId)).data.logement == request.resource.data.logement
-            && getAfter(/databases/$(database)/documents/reservations/$(reservationId)).data.dateArrivee == request.resource.data.dateArrivee
-            && getAfter(/databases/$(database)/documents/reservations/$(reservationId)).data.dateDepart == request.resource.data.dateDepart);
-
-      // Le client peut seulement libérer le créneau de sa propre réservation
-      allow update: if estAdmin()
-        || (estConnecte()
-            && get(/databases/$(database)/documents/reservations/$(reservationId)).data.email == emailConnecte()
-            && request.resource.data.statut == 'annulee'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statut']));
-
+      allow create, update: if estAdmin()
+        && request.resource.data.keys().hasOnly(['logement', 'dateArrivee', 'dateDepart', 'statut']);
       allow delete: if estAdmin();
     }
 

@@ -52,6 +52,25 @@ function creneauPublic(reservation) {
 
 // Met la collection publique "disponibilites" en cohérence avec "reservations" :
 // crée les créneaux manquants (anciennes réservations), corrige les statuts, supprime les orphelins.
+function acomptePaye(res) {
+    return !!(res && res.paiement && res.paiement.statut === 'paye');
+}
+
+// Appel d'une fonction Netlify réservée à l'admin (jeton Firebase vérifié côté serveur)
+async function appelerFonctionAdmin(nom, corps) {
+    const utilisateur = auth.currentUser;
+    if (!utilisateur) throw new Error('Session expirée : reconnectez-vous.');
+    const jeton = await utilisateur.getIdToken();
+    const reponse = await fetch(`/.netlify/functions/${nom}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jeton}` },
+        body: JSON.stringify(corps)
+    });
+    const resultat = await reponse.json().catch(() => ({}));
+    if (!reponse.ok) throw new Error(resultat.erreur || `Erreur serveur (${reponse.status}).`);
+    return resultat;
+}
+
 async function synchroniserDisponibilites() {
     const snapshot = await getDocs(collection(db, COLLECTION_DISPONIBILITES));
     const existants = new Map(snapshot.docs.map(d => [d.id, d.data()]));
@@ -287,6 +306,18 @@ function construireInfosReservation(res) {
         const detailPrix = infos.optionServiettes && infos.prixServiettes !== null ? ` (+${euros(infos.prixServiettes)})` : '';
         lignes.push(`<div>🧺 Serviettes : ${infos.optionServiettes ? `Oui${detailPrix}` : 'Non'}</div>`);
     }
+    const paiement = res.paiement;
+    if (paiement && typeof paiement === 'object') {
+        const eurosCentimes = c => Number.isFinite(c) ? euros(c / 100) : '—';
+        const libelles = {
+            'en-cours': ['#b45309', '⏳ Paiement en cours'],
+            paye: ['#15803d', `💳 Acompte payé : ${eurosCentimes(paiement.montantPayeCentimes ?? paiement.montantAcompteCentimes)} · solde sur place : ${eurosCentimes(paiement.montantSoldeCentimes)}`],
+            rembourse: ['#64748b', `↩️ Acompte remboursé : ${eurosCentimes(paiement.montantRembourseCentimes)}`],
+            conserve: ['#64748b', `🔒 Acompte conservé (annulation client) : ${eurosCentimes(paiement.montantPayeCentimes ?? paiement.montantAcompteCentimes)}`]
+        };
+        const [couleur, texte] = libelles[paiement.statut] || ['#64748b', '💳 Paiement : statut inconnu'];
+        lignes.push(`<div style="color:${couleur}; font-weight:600;">${echapperHTML(texte)}</div>`);
+    }
     return { lignes, infos };
 }
 
@@ -402,6 +433,10 @@ function afficherDonneesAdmin(reservations) {
                     actionsHtml += `
                         <button class="btn-action btn-refuser" data-action="refuse" data-id="${reservationId}">Annuler séjour</button>
                     `;
+                } else if (actionsPermises && res.statut === 'attente-paiement') {
+                    actionsHtml += `<small style="color:#b45309;">Paiement en cours…</small>`;
+                } else if (actionsPermises && res.statut === 'annulee' && acomptePaye(res)) {
+                    actionsHtml += `<small style="color:#b91c1c;">Acompte non remboursé</small>`;
                 } else if (actionsPermises && res.statut === 'annulee') {
                     actionsHtml += `
                         <button class="btn-action btn-suppr" data-action="delete" data-id="${reservationId}">Retirer</button>
@@ -592,6 +627,16 @@ async function demanderRefus(id) {
     select.selectedIndex = 0;
     document.getElementById('refus-message-client').value = select.value;
 
+    const blocAcompte = document.getElementById('refus-bloc-acompte');
+    const casePaye = acomptePaye(res);
+    blocAcompte.style.display = casePaye ? 'block' : 'none';
+    document.getElementById('refus-rembourser').checked = true;
+    if (casePaye) {
+        const centimes = res.paiement.montantPayeCentimes ?? res.paiement.montantAcompteCentimes;
+        document.getElementById('refus-montant-acompte').textContent =
+            Number.isFinite(centimes) ? `${(centimes / 100).toLocaleString('fr-FR')} €` : 'montant payé';
+    }
+
     document.getElementById('modal-refus-reservation').style.display = 'flex';
 }
 
@@ -621,24 +666,41 @@ async function confirmerRefusReservation(e) {
 
     const reservation = lireReservationsAdmin().find(r => r.id === id);
     if (!reservation) return;
+    let montantRembourseCentimes = null;
+    const boutonConfirmer = e.target.querySelector('[type="submit"]');
+    if (boutonConfirmer) boutonConfirmer.disabled = true;
     try {
-        const batch = writeBatch(db);
-        batch.update(doc(db, 'reservations', id), {
-            statut: 'annulee',
-            motifAnnulation: motif
-        });
-        batch.set(doc(db, COLLECTION_DISPONIBILITES, id), creneauPublic({ ...reservation, statut: 'annulee' }));
-        await batch.commit();
+        if (acomptePaye(reservation)) {
+            // Remboursement Stripe puis annulation, côté serveur : les règles Firestore
+            // interdisent d'annuler depuis le navigateur une demande dont l'acompte est payé
+            const rembourser = document.getElementById('refus-rembourser').checked;
+            const resultat = await appelerFonctionAdmin('rembourser-reservation', { reservationId: id, motif, rembourser });
+            montantRembourseCentimes = rembourser ? resultat.montantRembourseCentimes : null;
+        } else {
+            const batch = writeBatch(db);
+            batch.update(doc(db, 'reservations', id), {
+                statut: 'annulee',
+                motifAnnulation: motif
+            });
+            batch.set(doc(db, COLLECTION_DISPONIBILITES, id), creneauPublic({ ...reservation, statut: 'annulee' }));
+            await batch.commit();
+        }
     } catch (error) {
-        console.error('Erreur lors de l’annulation Firestore:', error);
-        alert('Impossible d’enregistrer l’annulation dans Firebase. Veuillez réessayer.');
+        console.error('Erreur lors de l’annulation :', error);
+        alert(error.message || 'Impossible d’enregistrer l’annulation. Veuillez réessayer.');
         return;
+    } finally {
+        if (boutonConfirmer) boutonConfirmer.disabled = false;
     }
     fermerModalRefus();
+    if (Number.isFinite(montantRembourseCentimes)) {
+        alert(`Acompte de ${(montantRembourseCentimes / 100).toLocaleString('fr-FR')} € remboursé. Le client le reçoit sous 5 à 10 jours ouvrés.`);
+    }
     const reservationRefusee = {
         ...reservation,
         statut: 'annulee',
-        motifAnnulation: motif
+        motifAnnulation: motif,
+        montantRembourseCentimes
     };
     await chargerDonneesAdmin();
 
@@ -653,6 +715,10 @@ async function confirmerRefusReservation(e) {
 async function executerChangementStatut(id, nouveauStatut) {
     const reservation = lireReservationsAdmin().find(res => res.id === id);
     if (!reservation) return;
+    if (reservation.statut === 'attente-paiement') {
+        alert('Le client n’a pas encore payé son acompte : cette demande ne peut pas être validée.');
+        return;
+    }
     try {
         const batch = writeBatch(db);
         batch.update(doc(db, 'reservations', id), { statut: nouveauStatut });
@@ -730,6 +796,11 @@ async function sauvegarderDetailsEdition(e) {
 
 // 7. SUPPRESSION D'UNE ENTRÉE (Déblocage ou retrait du tableau)
 async function supprimerReservation(id) {
+    const reservationASupprimer = lireReservationsAdmin().find(r => r.id === id);
+    if (reservationASupprimer && acomptePaye(reservationASupprimer)) {
+        alert('Cette réservation a un acompte payé : utilisez « Refuser » pour le rembourser avant de la supprimer.');
+        return;
+    }
     if (!confirm("Voulez-vous retirer définitivement cette entrée ?")) return;
     try {
         const batch = writeBatch(db);
@@ -830,7 +901,10 @@ function envoyerEmailRefusClient(res, motif) {
         return;
     }
 
-    const messageRefus = `Nous ne pouvons malheureusement pas donner une suite favorable à votre demande de réservation pour "${res.logement || 'Domaine complet'}" aux dates du ${res.dateArrivee} au ${res.dateDepart}.\n\nMotif communiqué par l'hôte : « ${motif} »`;
+    const mentionRemboursement = Number.isFinite(res.montantRembourseCentimes) && res.montantRembourseCentimes > 0
+        ? `\n\nVotre acompte de ${(res.montantRembourseCentimes / 100).toLocaleString('fr-FR')} € vous est intégralement remboursé sur la carte utilisée pour le paiement (délai habituel : 5 à 10 jours ouvrés).`
+        : '';
+    const messageRefus = `Nous ne pouvons malheureusement pas donner une suite favorable à votre demande de réservation pour "${res.logement || 'Domaine complet'}" aux dates du ${res.dateArrivee} au ${res.dateDepart}.\n\nMotif communiqué par l'hôte : « ${motif} »${mentionRemboursement}`;
 
     const templateParams = {
         email_destinataire: res.email,

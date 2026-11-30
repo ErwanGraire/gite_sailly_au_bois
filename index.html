@@ -145,13 +145,25 @@
                     <textarea name="message" rows="4" maxlength="2000" placeholder="Questions particulières..." style="width: 100%;"></textarea>
                 </div>
 
+                <!-- Acompte & conditions -->
+                <div class="form-group form-group-stack">
+                    <p class="booking-note">
+                        Un acompte de 30 % est payé en ligne par carte (paiement sécurisé Stripe), le solde est réglé sur place.
+                        Votre demande est ensuite validée par le propriétaire ; en cas de refus, l’acompte est intégralement remboursé.
+                    </p>
+                    <label for="booking-cgv" class="option-serviettes">
+                        <input type="checkbox" id="booking-cgv" name="cgv" required>
+                        J’ai lu et j’accepte les <a href="cgv.html" target="_blank" rel="noopener">conditions générales de vente</a>
+                    </label>
+                </div>
+
                 <button type="submit" class="btn btn-hero" style="width: 100%;">
                     <span class="icon" style="margin-right: 8px;">
                         <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                             <path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/>
                         </svg>
                     </span>
-                    Envoyer ma demande de réservation
+                    Payer l’acompte et envoyer ma demande
                 </button>
             </form>
         </div>
@@ -159,10 +171,11 @@
 </section>
 
 <footer>
-    <p>&copy; 2026 Une étape à Sailly-Au-Bois. Tous droits réservés.</p>
+    <p>&copy; 2026 Une étape à Sailly-Au-Bois — <a href="mentions-legales.html" style="color: inherit; text-decoration: underline;">Mentions légales</a> · <a href="cgv.html" style="color: inherit; text-decoration: underline;">CGV</a> · <a href="confidentialite.html" style="color: inherit; text-decoration: underline;">Confidentialité & Cookies</a></p>
 </footer>
 
 <script src="auth-utils.js"></script>
+<script src="tarifs.js"></script>
 <script src="calendrier.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 <script>
