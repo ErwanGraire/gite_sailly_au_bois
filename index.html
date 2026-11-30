@@ -78,11 +78,11 @@
             <form class="booking-form" id="form-reservation">
                 
                 <!-- Sélection de l'hébergement -->
-                <div class="form-group" style="flex-direction: column; align-items: flex-start;">
-                    <label for="booking-logement" style="font-size: 0.85rem; font-weight: 700; text-transform: uppercase; color: var(--dark); margin-bottom: 8px;">
+                <div class="form-group form-group-stack">
+                    <label for="booking-logement">
                         Hébergement souhaité
                     </label>
-                    <select id="booking-logement" name="logement" required style="width: 100%; padding: 14px 16px; border: 2px solid #e0e0e0; border-radius: 10px; font-family: inherit; font-size: 1rem; background: white;">
+                    <select id="booking-logement" name="logement" required>
                         <option value="Domaine complet (5 logements)">Domaine complet (5 hébergements - Exclusivité)</option>
                         <option value="La Bergerie">La Bergerie (Chambre + SDB privative)</option>
                         <option value="L'Écurie">L'Écurie (Chambre + SDB privative)</option>
@@ -124,19 +124,19 @@
                     </div>
                 </div>
 
-                <div class="form-group">
+                <div class="form-group form-group-stack">
                     <label for="booking-personnes">Nombre de personnes</label>
-                    <input type="number" id="booking-personnes" name="personnes" min="1" max="15" value="1" required style="width: 100%; padding: 14px 16px; border: 2px solid #e0e0e0; border-radius: 10px; font-family: inherit; font-size: 1rem;">
+                    <input type="number" id="booking-personnes" name="personnes" min="1" max="15" value="1" required>
                 </div>
 
-                <div class="form-group" style="display: block;">
-                    <p style="margin: 0 0 10px; color: #475569;">Linge de lit compris dans le séjour. Arrivée à partir de 17h, départ avant 10h, remise des clés par le propriétaire.</p>
-                    <label for="booking-serviettes" style="display: flex; align-items: center; gap: 8px;">
+                <div class="form-group form-group-stack">
+                    <p class="booking-note">Linge de lit compris dans le séjour. Arrivée à partir de 17h, départ avant 10h, remise des clés par le propriétaire.</p>
+                    <label for="booking-serviettes" class="option-serviettes">
                         <input type="checkbox" id="booking-serviettes" name="serviettes" value="true">
                         Serviettes de toilette (+5 € / personne)
                     </label>
                 </div>
-                <div id="booking-estimation" role="status" aria-live="polite" style="margin-bottom: 20px; padding: 14px 16px; background: #f8fafc; border-radius: 10px; color: #334155;">
+                <div id="booking-estimation" role="status" aria-live="polite">
                     Sélectionnez vos dates pour obtenir une estimation.
                 </div>
 

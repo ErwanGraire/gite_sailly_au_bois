@@ -1338,7 +1338,8 @@ footer {
     --secondary: #faf8f4;          /* lin */
     --light-gray: #f3efe8;         /* pierre claire */
     --stone: #ebe5db;              /* pierre */
-    --accent: #b08d67;             /* bois clair */
+    --accent: #b08d67;             /* bois clair (décor) */
+    --accent-text: #8a6a47;        /* bois foncé : texte lisible sur lin (contraste ≥ 4,5:1) */
     --dark: #2f3439;               /* anthracite */
     --text: #3d4248;
     --muted: #6f747a;
@@ -1423,6 +1424,13 @@ a { transition: color 0.2s var(--ease); }
     transform: scaleX(1);
 }
 
+.nav-links a:focus-visible,
+.logo:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 4px;
+    border-radius: 4px;
+}
+
 .nav-welcome {
     color: var(--muted);
     font-size: 0.9rem;
@@ -1430,11 +1438,21 @@ a { transition: color 0.2s var(--ease); }
 
 /* --- Hero ------------------------------------------------------------------ */
 .hero {
-    min-height: 72vh;
+    min-height: 76vh;
     height: auto;
-    padding: 80px 0;
-    background: linear-gradient(160deg, rgba(47, 52, 57, 0.72) 0%, rgba(86, 104, 62, 0.62) 100%),
-                url('https://images.unsplash.com/photo-1542773998-9325f0a098d7?auto=format&fit=crop&q=80&w=1600') center/cover;
+    padding: 96px 0 80px;
+    justify-content: flex-start;
+    text-align: left;
+    background-color: var(--dark);
+    background-image:
+        linear-gradient(90deg, rgba(38, 42, 46, 0.84) 0%, rgba(38, 42, 46, 0.58) 42%, rgba(38, 42, 46, 0.1) 100%),
+        url('photo_gite/web/hero-accueil.jpg');
+    background-position: center, center 40%;
+    background-size: cover;
+}
+
+.hero-content {
+    width: 100%;
 }
 
 .hero-title {
@@ -1443,14 +1461,39 @@ a { transition: color 0.2s var(--ease); }
     letter-spacing: -0.02em;
     color: #fff;
     text-shadow: 0 2px 24px rgba(0, 0, 0, 0.18);
-    margin-bottom: 18px;
+    max-width: 15ch;
+    margin-bottom: 20px;
 }
 
 .hero-subtitle {
     font-size: clamp(1.05rem, 2vw, 1.3rem);
-    max-width: 640px;
-    margin: 0 auto 36px;
+    max-width: 34rem;
+    margin: 0 0 36px;
     line-height: 1.6;
+    opacity: 0.94;
+}
+
+.hero-btns {
+    justify-content: flex-start;
+}
+
+/* En-têtes des pages Découvrir et Contact (styles inline retirés) */
+.guide-hero h1,
+.contact-hero h1 {
+    font-family: var(--serif);
+    font-size: clamp(2rem, 5vw, 3rem);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: #fff;
+    margin: 0 0 14px;
+}
+
+.guide-hero p,
+.contact-hero p {
+    font-size: clamp(1rem, 2vw, 1.15rem);
+    line-height: 1.6;
+    max-width: 38rem;
+    margin: 0 auto;
     opacity: 0.94;
 }
 
@@ -1554,22 +1597,15 @@ a { transition: color 0.2s var(--ease); }
     margin-bottom: clamp(36px, 5vw, 56px);
 }
 
-.section-header::after {
-    content: "";
-    display: block;
-    width: 48px;
-    height: 2px;
-    margin: 18px auto 0;
-    border-radius: 2px;
-    background: var(--accent);
-    opacity: 0.7;
-}
-
 .section-subtitle {
-    color: var(--accent);
-    font-size: 0.78rem;
-    letter-spacing: 0.2em;
-    margin-bottom: 12px;
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 1.05rem;
+    color: var(--accent-text);
+    margin-bottom: 10px;
 }
 
 .section-title {
@@ -1609,11 +1645,6 @@ a { transition: color 0.2s var(--ease); }
         transform: translateY(-5px);
         box-shadow: var(--shadow-lg);
         border-color: rgba(106, 127, 78, 0.18);
-    }
-
-    .common-space-card:hover {
-        transform: translateY(-3px);
-        box-shadow: var(--shadow-lg);
     }
 }
 
@@ -1811,8 +1842,67 @@ textarea {
 .date-input label,
 .form-group > label {
     color: var(--dark);
-    font-size: 0.8rem;
-    letter-spacing: 0.06em;
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.form-group-stack {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+}
+
+/* Limité aux formulaires publics : les listes de l'admin gardent leur style */
+.booking-form select,
+#contact-form select {
+    width: 100%;
+    background-color: var(--field);
+    border: 1px solid #ddd6cb;
+    border-radius: 12px;
+    padding: 13px 44px 13px 16px;
+    -webkit-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%232f3439' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 16px center;
+    cursor: pointer;
+    transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), background-color 0.2s var(--ease);
+}
+
+.booking-note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.93rem;
+    line-height: 1.6;
+}
+
+.option-serviettes {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border: 1px solid #ddd6cb;
+    border-radius: 12px;
+    background: var(--field);
+    color: var(--dark);
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.2s var(--ease), background-color 0.2s var(--ease);
+}
+
+.option-serviettes:hover {
+    border-color: var(--primary);
+}
+
+.option-serviettes:has(input:checked) {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+}
+
+.option-serviettes:has(input:focus-visible) {
+    box-shadow: 0 0 0 4px var(--primary-ring);
 }
 
 #message-erreur-dates {
@@ -1824,9 +1914,15 @@ textarea {
 }
 
 #booking-estimation {
+    margin-bottom: 22px;
+    padding: 14px 16px;
     border: 1px solid var(--line);
-    background: var(--secondary) !important;
-    border-radius: 12px !important;
+    border-left: 3px solid var(--primary);
+    background: var(--secondary);
+    border-radius: 12px;
+    color: var(--text);
+    font-weight: 600;
+    line-height: 1.55;
 }
 
 /* --- Calendrier ------------------------------------------------------------- */
@@ -2091,12 +2187,12 @@ footer {
 
 @media (max-width: 768px) {
     .hero {
-        min-height: 62vh;
-        padding: 56px 0;
-    }
-
-    .section-header::after {
-        margin-top: 14px;
+        min-height: 64vh;
+        padding: 72px 0 56px;
+        background-image:
+            linear-gradient(180deg, rgba(38, 42, 46, 0.45) 0%, rgba(38, 42, 46, 0.82) 100%),
+            url('photo_gite/web/hero-accueil.jpg');
+        background-position: center, 30% center;
     }
 
     .lodging-content {
