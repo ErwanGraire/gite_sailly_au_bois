@@ -5,20 +5,28 @@ const admin = require('firebase-admin');
 const Stripe = require('stripe');
 
 // --- Firebase Admin (contourne les règles Firestore : à n'utiliser que côté serveur) ---
+// FIREBASE_SERVICE_ACCOUNT : fichier JSON du compte de service, encodé en base64 (ou collé tel quel).
+function compteDeService() {
+  const brut = (process.env.FIREBASE_SERVICE_ACCOUNT || '').trim();
+  if (!brut) throw new Error('Variable FIREBASE_SERVICE_ACCOUNT manquante');
+  const json = brut.startsWith('{') ? brut : Buffer.from(brut, 'base64').toString('utf8');
+  let compte;
+  try {
+    compte = JSON.parse(json);
+  } catch {
+    throw new Error('FIREBASE_SERVICE_ACCOUNT illisible : JSON ou JSON encodé en base64 attendu');
+  }
+  if (!compte.project_id || !compte.client_email || !compte.private_key) {
+    throw new Error('FIREBASE_SERVICE_ACCOUNT incomplet (project_id, client_email, private_key)');
+  }
+  // Clé collée sur une seule ligne : les retours à la ligne deviennent des "\n" littéraux
+  compte.private_key = compte.private_key.replace(/\\n/g, '\n');
+  return compte;
+}
+
 function firebase() {
   if (!admin.apps.length) {
-    const { FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, FIREBASE_PRIVATE_KEY } = process.env;
-    if (!FIREBASE_PROJECT_ID || !FIREBASE_CLIENT_EMAIL || !FIREBASE_PRIVATE_KEY) {
-      throw new Error('Variables FIREBASE_* manquantes');
-    }
-    admin.initializeApp({
-      credential: admin.credential.cert({
-        projectId: FIREBASE_PROJECT_ID,
-        clientEmail: FIREBASE_CLIENT_EMAIL,
-        // Netlify stocke les retours à la ligne de la clé sous forme de "\n" littéraux
-        privateKey: FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n')
-      })
-    });
+    admin.initializeApp({ credential: admin.credential.cert(compteDeService()) });
   }
   return { db: admin.firestore(), auth: admin.auth() };
 }
@@ -54,9 +62,12 @@ async function utilisateurDepuisRequete(event) {
   const entete = event.headers.authorization || event.headers.Authorization || '';
   const jeton = entete.startsWith('Bearer ') ? entete.slice(7) : '';
   if (!jeton) throw new ErreurClient(401, 'Connexion requise.');
+  // Hors du try : une erreur de configuration serveur doit donner une 500, pas « session expirée »
+  const { auth } = firebase();
   try {
-    return await firebase().auth.verifyIdToken(jeton);
+    return await auth.verifyIdToken(jeton);
   } catch (error) {
+    console.warn('Jeton Firebase refusé', error.code || error.message);
     throw new ErreurClient(401, 'Session expirée. Reconnectez-vous.');
   }
 }
