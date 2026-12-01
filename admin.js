@@ -21,8 +21,6 @@ const COLLECTION_DISPONIBILITES = 'disponibilites';
 let statutFiltreActif = 'en-attente';
 let sessionAdminValidee = false;
 let usersAdmin = [];
-let dernierEnvoiEmailAdmin = 0;
-const DELAI_ENTRE_EMAILS_ADMIN = 5000;
 let reservationsAdmin = [];
 
 async function chargerReservationsFirestore() {
@@ -250,8 +248,46 @@ async function deconnecterAdmin() {
 }
 
 // 2. GESTION DES ONGLETS
+// Date du jour locale au format AAAA-MM-JJ, comparable directement aux dates stockées
+// (toISOString() passerait en UTC et décalerait le jour autour de minuit).
+function dateDuJourLocale() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// Séjour terminé : départ strictement avant aujourd'hui (un départ le jour même reste "à venir").
+// Une date de départ absente ou invalide reste dans "à venir" pour ne pas être perdue de vue.
+function sejourTermine(res, aujourdhui) {
+    return estDateISOValide(res.dateDepart) && res.dateDepart < aujourdhui;
+}
+
+// Onglets : chaque clé filtre les réservations et définit leur tri.
+const ONGLETS_STATUT = {
+    'en-attente': {
+        filtre: r => r.statut === 'en-attente',
+        tri: (a, b) => String(a.dateArrivee).localeCompare(String(b.dateArrivee))
+    },
+    'confirmee-a-venir': {
+        filtre: (r, aujourdhui) => r.statut === 'confirmee' && !sejourTermine(r, aujourdhui),
+        tri: (a, b) => String(a.dateArrivee).localeCompare(String(b.dateArrivee))
+    },
+    'confirmee-passee': {
+        filtre: (r, aujourdhui) => r.statut === 'confirmee' && sejourTermine(r, aujourdhui),
+        tri: (a, b) => String(b.dateDepart).localeCompare(String(a.dateDepart)) ||
+            String(b.dateArrivee).localeCompare(String(a.dateArrivee))
+    },
+    'annulee': {
+        filtre: r => r.statut === 'annulee',
+        tri: (a, b) => String(a.dateArrivee).localeCompare(String(b.dateArrivee))
+    },
+    'tous': {
+        filtre: () => true,
+        tri: (a, b) => String(a.dateArrivee).localeCompare(String(b.dateArrivee))
+    }
+};
+
 function changerOngletStatut(nouveauStatut) {
-    if (!['en-attente', 'confirmee', 'annulee', 'tous'].includes(nouveauStatut)) return;
+    if (!Object.hasOwn(ONGLETS_STATUT, nouveauStatut)) return;
     statutFiltreActif = nouveauStatut;
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.status === nouveauStatut);
@@ -328,28 +364,24 @@ function afficherDonneesAdmin(reservations) {
         return;
     }
 
-    // A. Compteurs d'onglets
-    const nbAttente = reservations.filter(r => r.statut === 'en-attente').length;
-    const nbValidees = reservations.filter(r => r.statut === 'confirmee').length;
-    const nbAnnulees = reservations.filter(r => r.statut === 'annulee').length;
-
-    const elAtt = document.getElementById('count-attente');
-    const elVal = document.getElementById('count-validees');
-    const elAnn = document.getElementById('count-annulees');
-    const elAll = document.getElementById('count-toutes');
-
-    if (elAtt) elAtt.textContent = nbAttente;
-    if (elVal) elVal.textContent = nbValidees;
-    if (elAnn) elAnn.textContent = nbAnnulees;
-    if (elAll) elAll.textContent = reservations.length;
+    // A. Compteurs d'onglets (date du jour calculée une seule fois pour tout le rendu)
+    const aujourdhui = dateDuJourLocale();
+    const compteurs = {
+        'count-attente': 'en-attente',
+        'count-validees-a-venir': 'confirmee-a-venir',
+        'count-validees-passees': 'confirmee-passee',
+        'count-annulees': 'annulee',
+        'count-toutes': 'tous'
+    };
+    Object.entries(compteurs).forEach(([idCompteur, onglet]) => {
+        const el = document.getElementById(idCompteur);
+        if (el) el.textContent = reservations.filter(r => ONGLETS_STATUT[onglet].filtre(r, aujourdhui)).length;
+    });
 
     // B. Filtrage
+    const onglet = ONGLETS_STATUT[statutFiltreActif] || ONGLETS_STATUT.tous;
     const filtreLogement = (document.getElementById('filtre-table-logement') || {}).value || 'tous';
-    let listeFiltree = [...reservations];
-
-    if (statutFiltreActif !== 'tous') {
-        listeFiltree = listeFiltree.filter(r => r.statut === statutFiltreActif);
-    }
+    let listeFiltree = reservations.filter(r => onglet.filtre(r, aujourdhui));
 
     if (filtreLogement !== 'tous') {
         listeFiltree = listeFiltree.filter(r =>
@@ -357,8 +389,8 @@ function afficherDonneesAdmin(reservations) {
         );
     }
 
-    // C. Tri par date d'arrivée
-    listeFiltree.sort((a, b) => new Date(a.dateArrivee) - new Date(b.dateArrivee));
+    // C. Tri propre à l'onglet (dates AAAA-MM-JJ : l'ordre alphabétique est l'ordre chronologique)
+    listeFiltree.sort(onglet.tri);
 
     // D. Affichage tableau
     const resBody = document.getElementById('admin-res-body');
@@ -696,17 +728,14 @@ async function confirmerRefusReservation(e) {
     if (Number.isFinite(montantRembourseCentimes)) {
         alert(`Acompte de ${(montantRembourseCentimes / 100).toLocaleString('fr-FR')} € remboursé. Le client le reçoit sous 5 à 10 jours ouvrés.`);
     }
-    const reservationRefusee = {
-        ...reservation,
-        statut: 'annulee',
-        motifAnnulation: motif,
-        montantRembourseCentimes
-    };
     await chargerDonneesAdmin();
 
     // Envoi de l'e-mail explicatif au client s'il s'agit d'une vraie réservation client
-    if (reservationRefusee && reservationRefusee.source !== 'manuel' && reservationRefusee.email) {
-        envoyerEmailRefusClient(reservationRefusee, motif);
+    if (reservation.source !== 'manuel' && reservation.email) {
+        const email = await notifierClient(id, 'refus');
+        alert(email
+            ? `Réservation annulée. Un courriel explicatif a été envoyé à ${email}.`
+            : "La réservation a été annulée dans le système, mais l'envoi du mail au client a échoué.");
     } else {
         alert("La réservation a bien été annulée et le motif consigné.");
     }
@@ -731,9 +760,11 @@ async function executerChangementStatut(id, nouveauStatut) {
     }
     await chargerDonneesAdmin();
 
-    const reservationConcernee = { ...reservation, statut: nouveauStatut };
-    if (nouveauStatut === 'confirmee' && reservationConcernee && reservationConcernee.source !== 'manuel') {
-        envoyerEmailConfirmationClient(reservationConcernee);
+    if (nouveauStatut === 'confirmee' && reservation.source !== 'manuel') {
+        const email = await notifierClient(id, 'confirmation');
+        alert(email
+            ? `✅ Réservation validée et e-mail envoyé à ${email}.`
+            : "Réservation validée, mais échec lors de l'envoi de l'e-mail.");
     }
 }
 
@@ -815,116 +846,16 @@ async function supprimerReservation(id) {
     }
 }
 
-// 8. ENVOI COURRIELS VIA EMAILJS (UTILISATION DU TEMPLATE CLIENT template_8ng5jpb)
+// 8. E-MAILS AU CLIENT (fonction serveur notifier-client : contenu relu dans Firestore)
 
-function envoyerEmailJSAdmin(templateParams) {
-    if (!window.emailjs || typeof window.emailjs.send !== 'function') {
-        return Promise.reject(new Error('Le SDK EmailJS est indisponible.'));
+async function notifierClient(reservationId, type) {
+    try {
+        const { email } = await appelerFonctionAdmin('notifier-client', { reservationId, type });
+        return email;
+    } catch (error) {
+        console.error('Erreur envoi e-mail client :', error);
+        return null;
     }
-    if (!templateParams || !estEmailValide(templateParams.email_destinataire)) {
-        return Promise.reject(new Error('Adresse e-mail destinataire invalide.'));
-    }
-    const valeurs = Object.values(templateParams);
-    if (valeurs.some(valeur =>
-        typeof valeur !== 'string' ||
-        valeur.length > 2000 ||
-        contientContenuDangereux(valeur)
-    )) {
-        return Promise.reject(new Error('Les données destinées au modèle EmailJS sont invalides.'));
-    }
-    if (Date.now() - dernierEnvoiEmailAdmin < DELAI_ENTRE_EMAILS_ADMIN) {
-        return Promise.reject(new Error('Veuillez patienter avant le prochain envoi.'));
-    }
-
-    dernierEnvoiEmailAdmin = Date.now();
-    return window.emailjs.send('service_p3hgn5k', 'template_8ng5jpb', templateParams);
-}
-
-// A. Validation du séjour
-function envoyerEmailConfirmationClient(res) {
-    if (!res || !estEmailValide(res.email) ||
-        typeof res.nom !== 'string' || res.nom.length > 100 || contientContenuDangereux(res.nom) ||
-        typeof res.logement !== 'string' || res.logement.length > 100 || contientContenuDangereux(res.logement) ||
-        !estDateISOValide(res.dateArrivee) || !estDateISOValide(res.dateDepart)) {
-        alert('Impossible d’envoyer la confirmation : les données de réservation sont invalides.');
-        return;
-    }
-
-    const detailsArrivee = `Votre demande pour le logement "${res.logement || 'Domaine complet'}" du ${res.dateArrivee} au ${res.dateDepart} est validée ! Arrivée à partir de 17h00, départ avant 10h00, au 2 rue Saint-Jean, 62111 Sailly-au-Bois. Les clés vous seront remises par le propriétaire à votre arrivée. Stationnement gratuit dans la cour.`;
-    const detailsComplementaires = construireDetailsEmail(res);
-
-    const templateParams = {
-        email_destinataire: res.email,
-        sujet: "Confirmation de votre séjour — Une étape à Sailly-Au-Bois 🌿",
-        to_name: res.nom || "Client",
-        message_intro: detailsArrivee,
-        details_complementaires: detailsComplementaires,
-        action_button_text: "Consulter mon espace client",
-        action_link: `${window.location.origin}/mon-compte.html`,
-        message_outro: "Pour toute question ou demande particulière avant votre arrivée, n'hésitez pas à nous contacter."
-    };
-
-    envoyerEmailJSAdmin(templateParams)
-        .then(() => {
-            alert(`✅ Réservation validée et e-mail envoyé à ${res.email}.`);
-        })
-        .catch(err => {
-            console.error("Erreur EmailJS :", err);
-            alert("Réservation validée, mais échec lors de l'envoi de l'e-mail.");
-        });
-}
-
-// Récapitulatif texte (variable EmailJS details_complementaires), jamais "undefined"
-function construireDetailsEmail(res) {
-    const infos = typeof window.extraireInfosTarifaires === 'function' ? window.extraireInfosTarifaires(res) : {};
-    const euros = montant => `${Number(montant).toLocaleString('fr-FR')} €`;
-    return [
-        `Hébergement : ${res.logement || 'Domaine complet'}`,
-        `Dates : du ${res.dateArrivee} au ${res.dateDepart}${infos.nuits ? ` (${infos.nuits} nuit${infos.nuits > 1 ? 's' : ''})` : ''}`,
-        infos.nbPersonnes ? `Nombre de personnes : ${infos.nbPersonnes}` : '',
-        'Linge de lit : inclus',
-        infos.optionServiettes === true || infos.optionServiettes === false
-            ? `Serviettes : ${infos.optionServiettes ? `Oui${infos.prixServiettes !== null ? ` (+${euros(infos.prixServiettes)})` : ''}` : 'Non'}`
-            : '',
-        infos.prixTotal !== null && infos.prixTotal !== undefined ? `Montant total estimé : ${euros(infos.prixTotal)}` : ''
-    ].filter(Boolean).join('\n');
-}
-
-// B. Refus ou annulation du séjour par l'hôte
-function envoyerEmailRefusClient(res, motif) {
-    if (!res || !estEmailValide(res.email) ||
-        typeof res.nom !== 'string' || res.nom.length > 100 || contientContenuDangereux(res.nom) ||
-        typeof motif !== 'string' || !motif || motif.length > 500 || contientContenuDangereux(motif) ||
-        typeof res.logement !== 'string' || res.logement.length > 100 || contientContenuDangereux(res.logement) ||
-        !estDateISOValide(res.dateArrivee) || !estDateISOValide(res.dateDepart)) {
-        alert('Impossible d’envoyer le message : les données de réservation ou le motif sont invalides.');
-        return;
-    }
-
-    const mentionRemboursement = Number.isFinite(res.montantRembourseCentimes) && res.montantRembourseCentimes > 0
-        ? `\n\nVotre acompte de ${(res.montantRembourseCentimes / 100).toLocaleString('fr-FR')} € vous est intégralement remboursé sur la carte utilisée pour le paiement (délai habituel : 5 à 10 jours ouvrés).`
-        : '';
-    const messageRefus = `Nous ne pouvons malheureusement pas donner une suite favorable à votre demande de réservation pour "${res.logement || 'Domaine complet'}" aux dates du ${res.dateArrivee} au ${res.dateDepart}.\n\nMotif communiqué par l'hôte : « ${motif} »${mentionRemboursement}`;
-
-    const templateParams = {
-        email_destinataire: res.email,
-        sujet: "Information concernant votre réservation — Une étape à Sailly-Au-Bois",
-        to_name: res.nom || "Client",
-        message_intro: messageRefus,
-        details_complementaires: construireDetailsEmail(res),
-        action_button_text: "Choisir d'autres dates",
-        action_link: `${window.location.origin}/index.html#reserver`,
-        message_outro: "Nous restons à votre entière disposition pour tout autre séjour ou renseignement."
-    };
-
-    envoyerEmailJSAdmin(templateParams)
-        .then(() => {
-            alert(`Réservation annulée. Un courriel explicatif a été envoyé à ${res.email}.`);
-        })
-        .catch(err => {
-            console.error("Erreur EmailJS :", err);
-            alert("La réservation a été annulée dans le système, mais l'envoi du mail au client a échoué.");
-        });
 }
 
 Object.assign(window, {

@@ -72,6 +72,18 @@
         </div>
 
         <div id="booking-section" style="display: none;">
+            <!-- Affiché tant que l'adresse e-mail du compte n'est pas vérifiée (obligatoire pour payer) -->
+            <div id="verification-email-requise" role="alert" style="display: none; margin-bottom: 24px; padding: 18px 22px; background: #fff7ed; border-radius: 10px; border-left: 4px solid #ea580c; color: #9a3412;">
+                <p style="margin: 0 0 8px 0;"><strong>✉️ Confirmez votre adresse e-mail pour réserver</strong></p>
+                <p style="margin: 0 0 12px 0; font-size: 0.95rem;">
+                    Par sécurité, la réservation en ligne est réservée aux comptes dont l'adresse e-mail est vérifiée.
+                    Cliquez sur le lien reçu par e-mail, puis sur « J'ai confirmé mon adresse ».
+                </p>
+                <button type="button" class="btn btn-outline" id="btn-renvoyer-verification" style="margin: 4px 8px 4px 0;">Renvoyer le lien de vérification</button>
+                <button type="button" class="btn btn-hero" id="btn-verification-faite" style="margin: 4px 0;">J'ai confirmé mon adresse</button>
+                <p id="verification-email-retour" style="margin: 10px 0 0 0; font-size: 0.9rem;" aria-live="polite"></p>
+            </div>
+
             <!-- Conteneur du calendrier dynamique -->
             <div id="calendar-container"></div>
 
@@ -177,12 +189,6 @@
 <script src="auth-utils.js"></script>
 <script src="tarifs.js"></script>
 <script src="calendrier.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-<script>
-    if (window.emailjs) {
-        window.emailjs.init({ publicKey: '3Y-lF_Ed3VvuB6iVh' });
-    }
-</script>
 <script type="module" src="script.js"></script>
 <script src="cookies.js"></script>
 </body>

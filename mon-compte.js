@@ -67,23 +67,30 @@ async function chargerProfilEtReservations() {
     let profil = {};
     let mesReservations = [];
     try {
+        // L'e-mail a pu être vérifié dans un autre onglet : on relit l'état et on rafraîchit
+        // le jeton pour que les règles Firestore voient email_verified == true
+        if (!utilisateurFirebase.emailVerified) {
+            await utilisateurFirebase.reload();
+            if (utilisateurFirebase.emailVerified) await utilisateurFirebase.getIdToken(true);
+        }
         const [{ db }, firestoreSdk] = await Promise.all([
             import('./firebase-config.js'),
             import('https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js')
         ]);
-        const [profilSnapshot, reservationsSnapshot] = await Promise.all([
-            firestoreSdk.getDoc(firestoreSdk.doc(db, 'users', utilisateurFirebase.uid)),
-            firestoreSdk.getDocs(firestoreSdk.query(
+        const profilSnapshot = await firestoreSdk.getDoc(firestoreSdk.doc(db, 'users', utilisateurFirebase.uid));
+        if (profilSnapshot.exists()) profil = profilSnapshot.data();
+        // Les règles Firestore refusent la lecture des réservations tant que l'e-mail n'est pas vérifié
+        if (utilisateurFirebase.emailVerified) {
+            const reservationsSnapshot = await firestoreSdk.getDocs(firestoreSdk.query(
                 firestoreSdk.collection(db, 'reservations'),
                 // E-mail Firebase Auth exact : la règle Firestore compare à request.auth.token.email
                 firestoreSdk.where('email', '==', utilisateurFirebase.email)
-            ))
-        ]);
-        if (profilSnapshot.exists()) profil = profilSnapshot.data();
-        mesReservations = reservationsSnapshot.docs.map(reservationDoc => ({
-            ...reservationDoc.data(),
-            id: reservationDoc.id
-        }));
+            ));
+            mesReservations = reservationsSnapshot.docs.map(reservationDoc => ({
+                ...reservationDoc.data(),
+                id: reservationDoc.id
+            }));
+        }
     } catch (error) {
         console.error('Impossible de charger le profil ou les réservations Firestore:', error);
         alert('Impossible de charger vos informations ou réservations. Veuillez réessayer.');

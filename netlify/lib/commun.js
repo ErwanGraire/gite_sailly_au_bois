@@ -125,15 +125,33 @@ function euros(centimes) {
   return `${(centimes / 100).toLocaleString('fr-FR', { minimumFractionDigits: centimes % 100 ? 2 : 0, maximumFractionDigits: 2 })} €`;
 }
 
+// --- Quotas anti-abus (collection "quotas", inaccessible aux navigateurs) ---
+// Fenêtre fixe : au plus `max` appels par `fenetreMs`. Renvoie le document à réécrire,
+// ou lève une 429. À appeler avec des données lues dans la même transaction.
+function quotaSuivant(donnees, maintenant, max, fenetreMs) {
+  const courant = donnees && Number.isFinite(donnees.debut) && maintenant - donnees.debut < fenetreMs
+    ? donnees
+    : { debut: maintenant, n: 0 };
+  if (courant.n >= max) {
+    const minutes = Math.ceil((courant.debut + fenetreMs - maintenant) / 60000);
+    throw new ErreurClient(429, `Trop de tentatives. Réessayez dans ${minutes} minute${minutes > 1 ? 's' : ''}.`);
+  }
+  return { debut: courant.debut, n: courant.n + 1 };
+}
+
+// Tolère les anciennes réservations (champs absents) : une ligne sans donnée est omise
 function recapitulatifSejour(res) {
   const p = res.paiement || {};
+  const nuits = Number.isInteger(res.nombreNuits) ? ` (${res.nombreNuits} nuit${res.nombreNuits > 1 ? 's' : ''})` : '';
   return [
     `Hébergement : ${res.logement}`,
-    `Dates : du ${res.dateArrivee} au ${res.dateDepart} (${res.nombreNuits} nuit${res.nombreNuits > 1 ? 's' : ''})`,
-    `Nombre de personnes : ${res.nbPersonnes}`,
+    `Dates : du ${res.dateArrivee} au ${res.dateDepart}${nuits}`,
+    Number.isInteger(res.nbPersonnes) ? `Nombre de personnes : ${res.nbPersonnes}` : '',
     'Linge de lit : inclus',
-    `Serviettes : ${res.optionServiettes ? `Oui (+${res.prixServiettes} €)` : 'Non'}`,
-    `Prix total du séjour : ${euros(Math.round(res.prixTotal * 100))}`,
+    typeof res.optionServiettes === 'boolean'
+      ? `Serviettes : ${res.optionServiettes ? `Oui${Number.isFinite(res.prixServiettes) ? ` (+${res.prixServiettes} €)` : ''}` : 'Non'}`
+      : '',
+    Number.isFinite(res.prixTotal) ? `Prix total du séjour : ${euros(Math.round(res.prixTotal * 100))}` : '',
     Number.isInteger(p.montantAcompteCentimes) ? `Acompte réglé en ligne (30 %) : ${euros(p.montantAcompteCentimes)}` : '',
     Number.isInteger(p.montantSoldeCentimes) ? `Solde à régler sur place : ${euros(p.montantSoldeCentimes)}` : '',
     'Arrivée à partir de 17h, départ avant 10h, remise des clés par le propriétaire.'
@@ -199,6 +217,7 @@ module.exports = {
   sejoursSeChevauchent,
   euros,
   recapitulatifSejour,
+  quotaSuivant,
   envoyerEmail,
   urlSite,
   gerer

@@ -37,17 +37,37 @@ service cloud.firestore {
       return resource.data.get('paiement', {}).get('statut', '') == 'paye';
     }
 
+    // Profil écrit par le client : champs connus uniquement, tailles bornées
+    // (photo : image en base64 de 500 Ko max côté navigateur, soit ~683 000 caractères)
+    function texteBorne(donnees, champ, max) {
+      return !donnees.keys().hasAny([champ])
+        || (donnees[champ] is string && donnees[champ].size() <= max);
+    }
+
+    function profilValide(donnees) {
+      return donnees.keys().hasOnly(['nom', 'prenom', 'nomComplet', 'email', 'telephone', 'role', 'createdAt', 'photo'])
+        && texteBorne(donnees, 'nom', 100)
+        && texteBorne(donnees, 'prenom', 100)
+        && texteBorne(donnees, 'nomComplet', 100)
+        && texteBorne(donnees, 'email', 254)
+        && texteBorne(donnees, 'telephone', 25)
+        && texteBorne(donnees, 'createdAt', 40)
+        && texteBorne(donnees, 'photo', 700000);
+    }
+
     // ---------- Profils utilisateurs ----------
     match /users/{uid} {
       allow read: if (estConnecte() && request.auth.uid == uid) || estAdmin();
 
       // Inscription : un client ne peut jamais se créer avec le rôle admin
       allow create: if estConnecte() && request.auth.uid == uid
-        && request.resource.data.get('role', 'client') == 'client';
+        && request.resource.data.get('role', 'client') == 'client'
+        && profilValide(request.resource.data);
 
       // Mise à jour de son profil sans toucher au champ "role"
       allow update: if (estConnecte() && request.auth.uid == uid
-                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']))
+                        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])
+                        && profilValide(request.resource.data))
                     || estAdmin();
 
       allow delete: if estAdmin();
@@ -57,9 +77,12 @@ service cloud.firestore {
     // Les demandes client sont créées par la fonction Netlify "creer-paiement" (après
     // recalcul du prix). L'annulation en ligne par le client n'est pas proposée.
     match /reservations/{reservationId} {
-      // Le client voit ses propres demandes (requête where email == son e-mail), l'admin voit tout
+      // Le client voit ses propres demandes (requête where email == son e-mail), l'admin voit tout.
+      // E-mail vérifié obligatoire : sinon n'importe qui pourrait s'inscrire avec l'adresse d'un autre.
       allow read: if estAdmin()
-        || (estConnecte() && resource.data.email == emailConnecte());
+        || (estConnecte()
+            && request.auth.token.email_verified == true
+            && resource.data.email == emailConnecte());
 
       // Admin : blocages manuels uniquement (jamais de champ "paiement")
       allow create: if estAdmin()

@@ -8,17 +8,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 
-    <!-- SDK EmailJS v4 & Initialisation -->
-    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-    <script type="text/javascript">
-        (function(){
-            if (typeof emailjs !== 'undefined') {
-                emailjs.init({
-                    publicKey: "3Y-lF_Ed3VvuB6iVh"
-                });
-            }
-        })();
-    </script>
 
     <style>
         body { background-color: #f8fafc; }
@@ -317,11 +306,14 @@
                 <button class="tab-btn active" data-status="en-attente" onclick="changerOngletStatut('en-attente')">
                     À traiter <span class="count" id="count-attente">0</span>
                 </button>
-                <button class="tab-btn" data-status="confirmee" onclick="changerOngletStatut('confirmee')">
-                    Validées / Bloquées <span class="count" id="count-validees">0</span>
+                <button class="tab-btn" data-status="confirmee-a-venir" onclick="changerOngletStatut('confirmee-a-venir')">
+                    Validées à venir <span class="count" id="count-validees-a-venir">0</span>
+                </button>
+                <button class="tab-btn" data-status="confirmee-passee" onclick="changerOngletStatut('confirmee-passee')">
+                    Validées passées <span class="count" id="count-validees-passees">0</span>
                 </button>
                 <button class="tab-btn" data-status="annulee" onclick="changerOngletStatut('annulee')">
-                    Annulées <span class="count" id="count-annulees">0</span>
+                    Annulées / Refusées <span class="count" id="count-annulees">0</span>
                 </button>
                 <button class="tab-btn" data-status="tous" onclick="changerOngletStatut('tous')">
                     Toutes <span class="count" id="count-toutes">0</span>

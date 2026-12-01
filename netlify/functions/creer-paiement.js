@@ -6,11 +6,14 @@
 const {
   firebase, stripe, reponse, ErreurClient, utilisateurDepuisRequete, lireCorpsJSON,
   dateISOValide, aujourdhuiParis, nombreDeNuits, logementsEnConflit, sejoursSeChevauchent,
-  urlSite, gerer
+  urlSite, quotaSuivant, gerer
 } = require('../lib/commun');
 const { LOGEMENTS_RESERVABLES, calculerPrixReservation, calculerAcompte, TAUX_ACOMPTE } = require('../../tarifs.js');
 
 const DUREE_MAX_NUITS = 30;
+// Anti-blocage du calendrier : au plus 5 demandes de paiement par compte et par heure
+const QUOTA_DEMANDES_MAX = 5;
+const QUOTA_FENETRE_MS = 60 * 60 * 1000;
 const DELAI_PAIEMENT_MS = 31 * 60 * 1000;     // Stripe impose 30 min minimum
 const MARGE_EXPIRATION_MS = 5 * 60 * 1000;    // sécurité avant de libérer un créneau non payé
 
@@ -69,6 +72,10 @@ async function libererPaiementsEnCoursDuClient(db, uid) {
 exports.handler = gerer(async event => {
   const utilisateur = await utilisateurDepuisRequete(event);
   if (!utilisateur.email) throw new ErreurClient(400, 'Votre compte n’a pas d’adresse e-mail.');
+  // Sans vérification, n'importe qui pourrait réserver (et lire les réservations) au nom d'une autre adresse
+  if (utilisateur.email_verified !== true) {
+    throw new ErreurClient(403, 'Confirmez votre adresse e-mail (lien reçu par e-mail) avant de réserver.');
+  }
   const demande = validerDemande(lireCorpsJSON(event));
   const { db } = firebase();
 
@@ -112,7 +119,11 @@ exports.handler = gerer(async event => {
 
   // Vérification des disponibilités + blocage des dates en une seule transaction :
   // deux clients ne peuvent pas obtenir les mêmes dates.
+  // Toutes les lectures (tx.get) précèdent les écritures, comme l'exige Firestore.
+  const quotaRef = db.collection('quotas').doc(utilisateur.uid);
   await db.runTransaction(async tx => {
+    const quotaSnap = await tx.get(quotaRef);
+    const quota = quotaSuivant(quotaSnap.exists ? quotaSnap.data() : null, maintenant, QUOTA_DEMANDES_MAX, QUOTA_FENETRE_MS);
     const creneaux = await tx.get(db.collection('disponibilites'));
     const conflits = creneaux.docs.filter(c => {
       const d = c.data();
@@ -139,6 +150,7 @@ exports.handler = gerer(async event => {
       tx.delete(db.collection('reservations').doc(id));
       tx.delete(db.collection('disponibilites').doc(id));
     });
+    tx.set(quotaRef, quota);
     tx.set(reservationRef, reservation);
     tx.set(creneauRef, {
       logement: reservation.logement,

@@ -12,10 +12,9 @@ Navigateur ──► Netlify (fichiers statiques)
    │
    ├──► Firebase Authentication   comptes clients et compte propriétaire
    ├──► Cloud Firestore           lecture ; écritures admin (validation, blocages manuels)
-   ├──► EmailJS                   formulaire de contact, e-mails de validation / refus (admin)
    └──► Netlify Functions ──► Stripe          page de paiement, remboursements
                           ──► Firestore (SDK Admin)   création des demandes, statut du paiement
-                          ──► EmailJS (API serveur)   e-mails après paiement
+                          ──► EmailJS (API serveur)   tous les e-mails (paiement, validation, refus, contact)
 ```
 
 La sécurité ne repose pas sur le code du navigateur :
@@ -49,7 +48,7 @@ gite_sailly_au_bois/
 ├── index.html            Accueil + calendrier et formulaire de réservation
 ├── gite.html             Présentation des espaces et des 5 hébergements, grilles tarifaires
 ├── decouvrir.html        Découverte de la région
-├── contact.html          Coordonnées, horaires, formulaire de contact (EmailJS)
+├── contact.html          Coordonnées, horaires, formulaire de contact (fonction envoyer-contact)
 ├── auth.html             Connexion / inscription / mot de passe oublié
 ├── reset-password.html   Définition d'un nouveau mot de passe (lien Firebase)
 ├── mon-compte.html       Espace client : profil, séjours, statut de l'acompte
@@ -71,7 +70,7 @@ gite_sailly_au_bois/
 ├── style.css, mon-compte.css
 ├── firestore.rules       Règles de sécurité Firestore (à publier dans la console Firebase)
 ├── netlify.toml, package.json
-├── netlify/functions/    creer-paiement, stripe-webhook, rembourser-reservation
+├── netlify/functions/    creer-paiement, stripe-webhook, rembourser-reservation, notifier-client, envoyer-contact
 ├── netlify/lib/commun.js Firebase Admin, Stripe, vérification du jeton, EmailJS serveur
 └── photo_gite/           Photos (hébergements, parties communes, découverte)
 ```
@@ -108,8 +107,11 @@ Ce fichier est chargé par le navigateur (grilles, estimation) **et** par les fo
 
 ## Notifications EmailJS
 
-Service `service_p3hgn5k`. Les e-mails qui suivent un paiement (accusé de réception client et
-alerte propriétaire) partent du serveur (`stripe-webhook`) ; les autres partent du navigateur.
+Service `service_p3hgn5k`. **Tous les e-mails partent du serveur** (API REST + `EMAILJS_PRIVATE_KEY`) :
+`stripe-webhook` (après paiement), `notifier-client` (validation / refus, admin uniquement, contenu relu
+dans Firestore) et `envoyer-contact` (formulaire de contact : champ piège, 5 messages/heure/IP).
+Dans EmailJS > Account > Security, cocher **« Use Private Key »** : la clé publique seule ne permet
+plus aucun envoi depuis un navigateur.
 
 | Template | Destinataire | Variables |
 |---|---|---|

@@ -225,6 +225,8 @@ function gererAffichageReservation() {
     if (utilisateur) {
         authMessage.style.display = 'none';
         bookingSection.style.display = 'block';
+        const bandeauVerification = document.getElementById('verification-email-requise');
+        if (bandeauVerification) bandeauVerification.style.display = utilisateur.emailVerified ? 'none' : 'block';
 
         // Pré-remplir les champs avec readOnly plutôt que disabled
         setTimeout(function() {
@@ -250,6 +252,60 @@ function gererAffichageReservation() {
         bookingSection.style.display = 'none';
     }
 }
+
+// Vérification de l'adresse e-mail (obligatoire pour réserver et pour lire ses réservations).
+// Relit l'état du compte et, s'il vient d'être vérifié, rafraîchit le jeton : sans cela,
+// le serveur et les règles Firestore verraient encore email_verified == false.
+async function actualiserVerificationEmail() {
+    const user = window.firebaseAuth && window.firebaseAuth.currentUser;
+    if (!user) return false;
+    if (!user.emailVerified) {
+        await user.reload();
+        if (!user.emailVerified) return false;
+        await user.getIdToken(true);
+        if (utilisateurFirebaseCourant) utilisateurFirebaseCourant.emailVerified = true;
+        gererAffichageReservation();
+    }
+    return true;
+}
+window.actualiserVerificationEmail = actualiserVerificationEmail;
+
+function initialiserBandeauVerification() {
+    const boutonRenvoi = document.getElementById('btn-renvoyer-verification');
+    const boutonFait = document.getElementById('btn-verification-faite');
+    const retour = document.getElementById('verification-email-retour');
+    if (!boutonRenvoi || !boutonFait || !retour) return;
+
+    boutonRenvoi.addEventListener('click', async () => {
+        const user = window.firebaseAuth && window.firebaseAuth.currentUser;
+        if (!user) return;
+        boutonRenvoi.disabled = true;
+        try {
+            const authSdk = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
+            await authSdk.sendEmailVerification(user);
+            retour.textContent = `Lien envoyé à ${user.email}. Pensez à vérifier vos courriers indésirables.`;
+        } catch (error) {
+            console.error('Envoi du lien de vérification impossible :', error);
+            retour.textContent = error && error.code === 'auth/too-many-requests'
+                ? 'Un lien a déjà été envoyé récemment. Patientez quelques minutes.'
+                : 'Impossible d’envoyer le lien. Réessayez plus tard.';
+        } finally {
+            setTimeout(() => { boutonRenvoi.disabled = false; }, 30000);
+        }
+    });
+
+    boutonFait.addEventListener('click', async () => {
+        try {
+            retour.textContent = await actualiserVerificationEmail()
+                ? ''
+                : 'Adresse pas encore confirmée : cliquez d’abord sur le lien reçu par e-mail.';
+        } catch (error) {
+            console.error('Vérification impossible :', error);
+            retour.textContent = 'Vérification impossible. Réessayez.';
+        }
+    });
+}
+document.addEventListener('DOMContentLoaded', initialiserBandeauVerification);
 
 // Menu burger mobile : bouton injecté dans chaque barre de navigation
 function initialiserMenuMobile() {

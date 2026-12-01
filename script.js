@@ -354,6 +354,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 afficherErreur("Vous devez être connecté pour réserver. Veuillez vous connecter ou vous inscrire.");
                 return;
             }
+            try {
+                if (!await window.actualiserVerificationEmail()) {
+                    afficherErreur('Confirmez d’abord votre adresse e-mail (lien reçu par e-mail) pour pouvoir réserver.');
+                    document.getElementById('verification-email-requise')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    return;
+                }
+            } catch (error) {
+                console.error('Vérification de l’adresse e-mail impossible :', error);
+                afficherErreur('Impossible de vérifier votre compte. Veuillez réessayer.');
+                return;
+            }
 
             if (!await chargerReservations()) return;
 

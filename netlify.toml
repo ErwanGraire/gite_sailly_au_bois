@@ -29,3 +29,18 @@
   to = "/404.html"
   status = 404
   force = true
+
+# En-têtes de sécurité HTTP pour toutes les pages.
+# - Pas de Stripe.js : le paiement est une redirection vers checkout.stripe.com.
+# - 'unsafe-inline' (scripts/styles) reste nécessaire tant que les pages utilisent onclick="…"
+#   et des attributs style="…".
+# - Firebase : SDK sur www.gstatic.com, API sur *.googleapis.com, iframe d'auth sur *.firebaseapp.com.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=(), payment=()"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://images.unsplash.com; connect-src 'self' https://*.googleapis.com https://www.gstatic.com; frame-src https://www.google.com https://*.firebaseapp.com; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
