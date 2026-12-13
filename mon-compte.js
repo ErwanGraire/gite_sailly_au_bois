@@ -1,5 +1,16 @@
 let filtreActifClient = 'validees';
 
+// Les règles Firestore lisent email_verified dans le JETON, pas dans l'objet utilisateur.
+// Après un clic sur le lien de vérification (autre onglet, reset-password.html…), l'objet
+// peut indiquer emailVerified = true alors que le jeton en cache dit encore false :
+// la requête sur "reservations" serait alors refusée (permission-denied). On les réaligne.
+async function synchroniserJetonVerification(utilisateur) {
+    if (!utilisateur.emailVerified) await utilisateur.reload();
+    if (!utilisateur.emailVerified) return;
+    const jeton = await utilisateur.getIdTokenResult();
+    if (jeton.claims.email_verified !== true) await utilisateur.getIdToken(true);
+}
+
 // Demande d'annulation : envoyée au propriétaire (fonction demander-annulation), qui la traite
 // et rembourse le cas échéant (CGV art. 7). Règle de délai partagée : tarifs.js.
 const STYLE_MENTION = 'color: #94a3b8; font-size: 0.8rem; font-style: italic;';
@@ -126,21 +137,33 @@ async function chargerProfilEtReservations() {
 
     let profil = {};
     let mesReservations = [];
+    let db;
+    let firestoreSdk;
     try {
-        // L'e-mail a pu être vérifié dans un autre onglet : on relit l'état et on rafraîchit
-        // le jeton pour que les règles Firestore voient email_verified == true
-        if (!utilisateurFirebase.emailVerified) {
-            await utilisateurFirebase.reload();
-            if (utilisateurFirebase.emailVerified) await utilisateurFirebase.getIdToken(true);
-        }
-        const [{ db }, firestoreSdk] = await Promise.all([
+        await synchroniserJetonVerification(utilisateurFirebase);
+        [{ db }, firestoreSdk] = await Promise.all([
             import('./firebase-config.js'),
             import('https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js')
         ]);
+    } catch (error) {
+        console.error('Initialisation Firebase impossible :', error);
+        alert('Impossible de joindre le service. Vérifiez votre connexion et réessayez.');
+        return;
+    }
+
+    // 1. Profil (users/{uid}) — règle : lecture de son propre document
+    try {
         const profilSnapshot = await firestoreSdk.getDoc(firestoreSdk.doc(db, 'users', utilisateurFirebase.uid));
         if (profilSnapshot.exists()) profil = profilSnapshot.data();
-        // Les règles Firestore refusent la lecture des réservations tant que l'e-mail n'est pas vérifié
-        if (utilisateurFirebase.emailVerified) {
+    } catch (error) {
+        console.error(`Lecture du profil users/${utilisateurFirebase.uid} refusée ou impossible :`, error);
+        alert('Impossible de charger votre profil. Veuillez réessayer.');
+        // On continue : les réservations peuvent tout de même s'afficher
+    }
+
+    // 2. Réservations — règle : e-mail vérifié (jeton) ET resource.data.email == e-mail du jeton
+    if (utilisateurFirebase.emailVerified) {
+        try {
             const reservationsSnapshot = await firestoreSdk.getDocs(firestoreSdk.query(
                 firestoreSdk.collection(db, 'reservations'),
                 // E-mail Firebase Auth exact : la règle Firestore compare à request.auth.token.email
@@ -150,11 +173,10 @@ async function chargerProfilEtReservations() {
                 ...reservationDoc.data(),
                 id: reservationDoc.id
             }));
+        } catch (error) {
+            console.error(`Requête reservations where email == ${utilisateurFirebase.email} refusée ou impossible :`, error);
+            alert('Impossible de charger vos réservations. Veuillez réessayer dans quelques instants.');
         }
-    } catch (error) {
-        console.error('Impossible de charger le profil ou les réservations Firestore:', error);
-        alert('Impossible de charger vos informations ou réservations. Veuillez réessayer.');
-        return;
     }
     const utilisateur = {
         ...profil,

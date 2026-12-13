@@ -262,10 +262,12 @@ async function actualiserVerificationEmail() {
     if (!user.emailVerified) {
         await user.reload();
         if (!user.emailVerified) return false;
-        await user.getIdToken(true);
         if (utilisateurFirebaseCourant) utilisateurFirebaseCourant.emailVerified = true;
         gererAffichageReservation();
     }
+    // Le serveur et les règles Firestore lisent email_verified dans le jeton : il doit être à jour
+    const jeton = await user.getIdTokenResult();
+    if (jeton.claims.email_verified !== true) await user.getIdToken(true);
     return true;
 }
 window.actualiserVerificationEmail = actualiserVerificationEmail;
