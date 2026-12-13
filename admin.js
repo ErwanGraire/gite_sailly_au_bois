@@ -10,6 +10,7 @@ import {
     getDoc,
     getDocs,
     setDoc,
+    updateDoc,
     writeBatch
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 
@@ -132,7 +133,21 @@ document.addEventListener('DOMContentLoaded', function() {
                 case 'validate':
                     demanderValidation(id);
                     break;
+                case 'hide':
+                    changerMasquage(id, true);
+                    break;
+                case 'history':
+                    ouvrirHistoriqueClient(id);
+                    break;
             }
+        });
+    }
+    // Modale historique : seule action possible, réafficher une réservation masquée
+    const historique = document.getElementById('historique-client-contenu');
+    if (historique) {
+        historique.addEventListener('click', function(event) {
+            const button = event.target.closest('button[data-action="unhide"][data-id]');
+            if (button) changerMasquage(button.dataset.id, false);
         });
     }
     verifierSessionAdmin();
@@ -261,7 +276,26 @@ function sejourTermine(res, aujourdhui) {
     return estDateISOValide(res.dateDepart) && res.dateDepart < aujourdhui;
 }
 
-// Onglets : chaque clé filtre les réservations et définit leur tri.
+// Masquage d'affichage (champ masqueeAdmin) : la réservation reste en base, disparaît des
+// onglets et compteurs, et reste consultable dans l'historique du client.
+function estMasquee(res) {
+    return res.masqueeAdmin === true;
+}
+
+// Seuls les dossiers clos peuvent être masqués : annulés (sans acompte à rembourser) ou
+// séjours validés terminés. Les blocages manuels se gèrent avec « Débloquer ».
+function peutEtreMasquee(res, aujourdhui) {
+    if (res.source === 'manuel' || estMasquee(res)) return false;
+    return (res.statut === 'annulee' && !acomptePaye(res)) ||
+        (res.statut === 'confirmee' && sejourTermine(res, aujourdhui));
+}
+
+// Clé d'identification d'un client pour l'historique (e-mail normalisé)
+function cleClient(res) {
+    return typeof res.email === 'string' ? res.email.trim().toLowerCase() : '';
+}
+
+// Onglets : chaque clé filtre les réservations (non masquées) et définit leur tri.
 const ONGLETS_STATUT = {
     'en-attente': {
         filtre: r => r.statut === 'en-attente',
@@ -364,8 +398,10 @@ function afficherDonneesAdmin(reservations) {
         return;
     }
 
-    // A. Compteurs d'onglets (date du jour calculée une seule fois pour tout le rendu)
+    // A. Compteurs d'onglets (date du jour calculée une seule fois pour tout le rendu).
+    // Les réservations masquées n'apparaissent dans aucun onglet ni compteur.
     const aujourdhui = dateDuJourLocale();
+    const visibles = reservations.filter(r => !estMasquee(r));
     const compteurs = {
         'count-attente': 'en-attente',
         'count-validees-a-venir': 'confirmee-a-venir',
@@ -375,13 +411,13 @@ function afficherDonneesAdmin(reservations) {
     };
     Object.entries(compteurs).forEach(([idCompteur, onglet]) => {
         const el = document.getElementById(idCompteur);
-        if (el) el.textContent = reservations.filter(r => ONGLETS_STATUT[onglet].filtre(r, aujourdhui)).length;
+        if (el) el.textContent = visibles.filter(r => ONGLETS_STATUT[onglet].filtre(r, aujourdhui)).length;
     });
 
     // B. Filtrage
     const onglet = ONGLETS_STATUT[statutFiltreActif] || ONGLETS_STATUT.tous;
     const filtreLogement = (document.getElementById('filtre-table-logement') || {}).value || 'tous';
-    let listeFiltree = reservations.filter(r => onglet.filtre(r, aujourdhui));
+    let listeFiltree = visibles.filter(r => onglet.filtre(r, aujourdhui));
 
     if (filtreLogement !== 'tous') {
         listeFiltree = listeFiltree.filter(r =>
@@ -435,18 +471,11 @@ function afficherDonneesAdmin(reservations) {
                         <strong>${nom}</strong><br>
                         <small style="color: #64748b;">${email}</small>
                         ${estTelephoneValide(telephoneBrut) ? `<br><small style="color:#0284c7;"><a href="tel:${telephone}" style="color:inherit; text-decoration:none;">📞 ${telephone}</a></small>` : ''}
+                        ${actionsPermises && cleClient(res) ? `<br><button class="btn-action" data-action="history" data-id="${reservationId}" style="background:#f1f5f9; color:#334155; margin-top:6px;" title="Toutes les réservations de ce client, y compris masquées">🗂️ Historique</button>` : ''}
                     `;
                 }
 
-                // Badge Statut
-                let badgeHtml = '';
-                if (res.statut === 'confirmee') {
-                    badgeHtml = `<span class="badge badge-valide">${estManuel ? '● Bloqué' : '● Validée'}</span>`;
-                } else if (res.statut === 'annulee') {
-                    badgeHtml = `<span class="badge badge-annule">● Annulée</span>`;
-                } else {
-                    badgeHtml = `<span class="badge badge-attente">● À traiter</span>`;
-                }
+                const badgeHtml = badgeStatutAdmin(res);
 
                 // Boutons d'actions sécurisés avec anti-missclick
                 let actionsHtml = '';
@@ -461,6 +490,10 @@ function afficherDonneesAdmin(reservations) {
                     actionsHtml += `
                         <button class="btn-action btn-suppr" data-action="delete" data-id="${reservationId}">Débloquer</button>
                     `;
+                } else if (actionsPermises && res.statut === 'confirmee' && peutEtreMasquee(res, aujourdhui)) {
+                    actionsHtml += `
+                        <button class="btn-action btn-suppr" data-action="hide" data-id="${reservationId}" title="Retirer de la vue (reste dans l'historique du client)">Masquer</button>
+                    `;
                 } else if (actionsPermises && res.statut === 'confirmee') {
                     actionsHtml += `
                         <button class="btn-action btn-refuser" data-action="refuse" data-id="${reservationId}">Annuler séjour</button>
@@ -471,7 +504,7 @@ function afficherDonneesAdmin(reservations) {
                     actionsHtml += `<small style="color:#b91c1c;">Acompte non remboursé</small>`;
                 } else if (actionsPermises && res.statut === 'annulee') {
                     actionsHtml += `
-                        <button class="btn-action btn-suppr" data-action="delete" data-id="${reservationId}">Retirer</button>
+                        <button class="btn-action btn-suppr" data-action="hide" data-id="${reservationId}" title="Retirer de la vue (reste dans l'historique du client)">Masquer</button>
                     `;
                 } else if (actionsPermises) {
                     actionsHtml += `
@@ -657,6 +690,8 @@ async function demanderRefus(id) {
 
     const select = document.getElementById('refus-select-motif');
     select.selectedIndex = 0;
+    // Demande envoyée par le client depuis son espace : motif correspondant présélectionné
+    if (res.demandeAnnulation) select.value = 'Annulation à la demande du client';
     document.getElementById('refus-message-client').value = select.value;
 
     const blocAcompte = document.getElementById('refus-bloc-acompte');
@@ -846,6 +881,85 @@ async function supprimerReservation(id) {
     }
 }
 
+// 7 bis. MASQUAGE D'AFFICHAGE ET HISTORIQUE CLIENT
+function badgeStatutAdmin(res) {
+    let badge;
+    if (res.statut === 'confirmee') {
+        badge = `<span class="badge badge-valide">${res.source === 'manuel' ? '● Bloqué' : '● Validée'}</span>`;
+    } else if (res.statut === 'annulee') {
+        badge = `<span class="badge badge-annule">● Annulée</span>`;
+    } else if (res.statut === 'attente-paiement') {
+        badge = `<span class="badge badge-attente">● Paiement en cours</span>`;
+    } else {
+        badge = `<span class="badge badge-attente">● À traiter</span>`;
+    }
+    if (res.demandeAnnulation && res.statut !== 'annulee') {
+        const le = typeof res.demandeAnnulation.demandeLe === 'string' ? res.demandeAnnulation.demandeLe.slice(0, 10) : '';
+        badge += `<br><span class="badge badge-attente" style="margin-top:4px; background:#fff7ed; color:#c2410c;" title="Demande envoyée par le client depuis son espace">⚠ Annulation demandée${estDateISOValide(le) ? ` le ${echapperHTML(le)}` : ''}</span>`;
+    }
+    return badge;
+}
+
+async function changerMasquage(id, masquer) {
+    const res = lireReservationsAdmin().find(r => r.id === id);
+    if (!res) return;
+    if (masquer && !peutEtreMasquee(res, dateDuJourLocale())) {
+        alert('Seuls les dossiers clos (annulés sans acompte à rembourser, ou séjours terminés) peuvent être masqués.');
+        return;
+    }
+    if (masquer && !confirm("Masquer cette réservation des listes ?\nElle reste enregistrée et visible dans l'historique du client.")) return;
+    try {
+        await updateDoc(doc(db, 'reservations', id), { masqueeAdmin: masquer });
+        res.masqueeAdmin = masquer;
+        await chargerDonneesAdmin();
+        // Garder l'historique ouvert à jour après un « Réafficher »
+        if (!masquer) ouvrirHistoriqueClient(id);
+    } catch (error) {
+        console.error('Erreur de masquage :', error);
+        alert("Impossible de modifier l'affichage de cette réservation.");
+    }
+}
+
+// Toutes les réservations du client (même e-mail), masquées comprises, plus récentes d'abord
+function ouvrirHistoriqueClient(id) {
+    const reservations = lireReservationsAdmin();
+    const reference = reservations.find(r => r.id === id);
+    const cle = reference ? cleClient(reference) : '';
+    if (!cle) return;
+
+    const sejours = reservations
+        .filter(r => cleClient(r) === cle)
+        .sort((a, b) => String(b.dateArrivee).localeCompare(String(a.dateArrivee)));
+
+    document.getElementById('historique-client-titre').textContent =
+        `${reference.nom || 'Client'} — ${reference.email} (${sejours.length} réservation${sejours.length > 1 ? 's' : ''})`;
+    document.getElementById('historique-client-contenu').innerHTML = sejours.map(r => {
+        const infos = r.source === 'manuel' ? [] : construireInfosReservation(r).lignes;
+        return `
+            <div style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; ${estMasquee(r) ? 'background:#f8fafc;' : ''}">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap;">
+                    <div>
+                        <span class="logement-tag">${echapperHTML(r.logement || 'Domaine complet')}</span>
+                        <div style="margin-top:6px; font-size:0.88rem;">Du <strong>${echapperHTML(r.dateArrivee || '?')}</strong> au <strong>${echapperHTML(r.dateDepart || '?')}</strong></div>
+                    </div>
+                    <div style="text-align:right;">
+                        ${badgeStatutAdmin(r)}
+                        ${estMasquee(r) ? `<br><small style="color:#64748b;">Masquée des listes</small>
+                            <br><button class="btn-action" data-action="unhide" data-id="${echapperHTML(r.id)}" style="background:#e2e8f0; color:#334155; margin-top:4px;">Réafficher</button>` : ''}
+                    </div>
+                </div>
+                ${infos.length ? `<div style="font-size:0.8rem; color:#475569; margin-top:8px;">${infos.join('')}</div>` : ''}
+                ${r.motifAnnulation ? `<div style="font-size:0.75rem; color:#dc2626; margin-top:6px;"><strong>Motif :</strong> ${echapperHTML(r.motifAnnulation)}</div>` : ''}
+            </div>
+        `;
+    }).join('');
+    document.getElementById('modal-historique-client').style.display = 'flex';
+}
+
+function fermerHistoriqueClient() {
+    document.getElementById('modal-historique-client').style.display = 'none';
+}
+
 // 8. E-MAILS AU CLIENT (fonction serveur notifier-client : contenu relu dans Firestore)
 
 async function notifierClient(reservationId, type) {
@@ -868,5 +982,6 @@ Object.assign(window, {
     sauvegarderDetailsEdition,
     fermerModalRefus,
     confirmerRefusReservation,
-    changerMotifPredefini
+    changerMotifPredefini,
+    fermerHistoriqueClient
 });

@@ -143,6 +143,51 @@ function calculerAcompte(prixTotalEuros) {
   };
 }
 
+// =============================================================================
+// DEMANDE D'ANNULATION PAR LE CLIENT — RÈGLE UNIQUE (affichage mon-compte ET
+// contrôle serveur dans netlify/functions/demander-annulation.js)
+// Dates au format AAAA-MM-JJ, comparées en jours calendaires du fuseau Europe/Paris.
+// =============================================================================
+
+const DELAI_ANNULATION_DOMAINE_JOURS = 7;
+
+// Date du jour AAAA-MM-JJ dans le fuseau du gîte (indépendant du fuseau de l'appareil)
+function dateDuJourParis() {
+  return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date());
+}
+
+function estDateAAAAMMJJ(valeur) {
+  if (typeof valeur !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(valeur)) return false;
+  const d = new Date(`${valeur}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === valeur;
+}
+
+function decalerJours(dateISO, jours) {
+  const d = new Date(`${dateISO}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + jours);
+  return d.toISOString().slice(0, 10);
+}
+
+// { autorisee, raison, dateLimite }
+//   raison : 'statut' | 'deja-demandee' | 'date-inconnue' | 'sejour-commence' | 'delai-depasse' | null
+//   dateLimite : dernier jour (inclus) pour demander l'annulation, Domaine complet uniquement
+function politiqueAnnulationClient(res, aujourdhui) {
+  if (!res || res.source === 'manuel' || !['en-attente', 'confirmee'].includes(res.statut)) {
+    return { autorisee: false, raison: 'statut', dateLimite: null };
+  }
+  if (res.demandeAnnulation) return { autorisee: false, raison: 'deja-demandee', dateLimite: null };
+  // Sans date d'arrivée fiable, aucune annulation en ligne : le client contacte le propriétaire
+  if (!estDateAAAAMMJJ(res.dateArrivee)) return { autorisee: false, raison: 'date-inconnue', dateLimite: null };
+  // Le séjour commence le jour d'arrivée (dès 00:00, heure de Paris)
+  if (aujourdhui >= res.dateArrivee) return { autorisee: false, raison: 'sejour-commence', dateLimite: null };
+
+  const dateLimite = typeof res.logement === 'string' && res.logement.includes('Domaine complet')
+    ? decalerJours(res.dateArrivee, -DELAI_ANNULATION_DOMAINE_JOURS)
+    : null;
+  if (dateLimite && aujourdhui > dateLimite) return { autorisee: false, raison: 'delai-depasse', dateLimite };
+  return { autorisee: true, raison: null, dateLimite };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     LOGEMENTS_RESERVABLES,
@@ -151,10 +196,14 @@ if (typeof module !== 'undefined' && module.exports) {
     TAUX_ACOMPTE,
     calculerPrixReservation,
     calculerAcompte,
-    obtenirTarif
+    obtenirTarif,
+    dateDuJourParis,
+    politiqueAnnulationClient
   };
 } else {
   window.calculerPrixReservation = calculerPrixReservation;
   window.calculerAcompte = calculerAcompte;
   window.obtenirTarifLogement = obtenirTarif;
+  window.dateDuJourParis = dateDuJourParis;
+  window.politiqueAnnulationClient = politiqueAnnulationClient;
 }

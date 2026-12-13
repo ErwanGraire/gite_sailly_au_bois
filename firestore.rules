@@ -90,9 +90,12 @@ service cloud.firestore {
 
       // Admin : validation, modification des infos. Une demande dont l'acompte est payé
       // ne peut être annulée que par la fonction "rembourser-reservation".
+      // masqueeAdmin : masquage d'affichage dans admin.html (booléen, la donnée est conservée).
+      // demandeAnnulation : écrit uniquement par la fonction "demander-annulation" (SDK Admin).
       allow update: if estAdmin()
         && paiementInchange()
-        && !(acomptePaye() && request.resource.data.statut == 'annulee');
+        && !(acomptePaye() && request.resource.data.statut == 'annulee')
+        && request.resource.data.get('masqueeAdmin', false) is bool;
 
       // Suppression interdite tant qu'un acompte payé n'a pas été remboursé
       allow delete: if estAdmin() && !acomptePaye();

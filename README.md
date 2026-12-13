@@ -27,7 +27,13 @@ La sécurité ne repose pas sur le code du navigateur :
 ## Paiement (Stripe)
 
 Le client paie en ligne un **acompte de 30 %** (solde sur place). Débit immédiat ; remboursement
-intégral si le propriétaire refuse. Pas d'annulation en ligne par le client (voir [cgv.html](cgv.html)).
+intégral si le propriétaire refuse. Pas d'annulation automatique par le client (voir [cgv.html](cgv.html)) :
+depuis `mon-compte.html`, il envoie une **demande d'annulation** (fonction `demander-annulation`) que le
+propriétaire traite dans `admin.html`. Règle unique `politiqueAnnulationClient` dans [tarifs.js](tarifs.js),
+appliquée à l'affichage et vérifiée côté serveur (jours calendaires Europe/Paris) :
+- plus de demande possible dès le jour d'arrivée (séjour en cours ou terminé) ;
+- **Domaine complet** : demande possible jusqu'à J-7 inclus avant l'arrivée ;
+- sans date d'arrivée valide : le client est invité à contacter le propriétaire.
 
 | Étape | `reservations.statut` | `paiement.statut` | `disponibilites` | Qui écrit |
 |---|---|---|---|---|
@@ -70,7 +76,7 @@ gite_sailly_au_bois/
 ├── style.css, mon-compte.css
 ├── firestore.rules       Règles de sécurité Firestore (à publier dans la console Firebase)
 ├── netlify.toml, package.json
-├── netlify/functions/    creer-paiement, stripe-webhook, rembourser-reservation, notifier-client, envoyer-contact
+├── netlify/functions/    creer-paiement, stripe-webhook, rembourser-reservation, notifier-client, envoyer-contact, demander-annulation
 ├── netlify/lib/commun.js Firebase Admin, Stripe, vérification du jeton, EmailJS serveur
 └── photo_gite/           Photos (hébergements, parties communes, découverte)
 ```
@@ -80,7 +86,7 @@ gite_sailly_au_bois/
 | Collection | Contenu | Accès |
 |---|---|---|
 | `users/{uid}` | `nom`, `prenom`, `nomComplet`, `email`, `telephone`, `photo`, `role` (`client` ou `admin`), `createdAt` | L'utilisateur lit et modifie son profil, sans pouvoir changer `role`. L'admin lit tout. |
-| `reservations/{id}` | Demande complète : `uid`, `nom`, `email`, `telephone`, `logement`, `dateArrivee`, `dateDepart`, `nbPersonnes`, `nombreNuits`, `optionServiettes`, `prixServiettes`, `prixTotal`, `statut`, `message`, `dateCreation`, et éventuellement `motifAnnulation` ou `source: "manuel"` | **Privée**. Le client crée sa demande (`en-attente`), la lit et peut l'annuler. L'admin valide, refuse, modifie, supprime et bloque des dates. |
+| `reservations/{id}` | Demande complète : `uid`, `nom`, `email`, `telephone`, `logement`, `dateArrivee`, `dateDepart`, `nbPersonnes`, `nombreNuits`, `optionServiettes`, `prixServiettes`, `prixTotal`, `statut`, `message`, `dateCreation`, et éventuellement `motifAnnulation`, `source: "manuel"`, `demandeAnnulation: { demandeLe }` (écrit par `demander-annulation`) ou `masqueeAdmin: true` (masquée des listes admin, conservée et visible dans l'historique du client) | **Privée**. Le client crée sa demande (`en-attente`), la lit et peut l'annuler. L'admin valide, refuse, modifie, supprime et bloque des dates. |
 | `disponibilites/{id}` | Copie **publique et sans donnée personnelle** : `logement`, `dateArrivee`, `dateDepart`, `statut`. Même identifiant que la réservation. | Lecture publique (calendrier). Écriture en même temps que la réservation correspondante. |
 
 Valeurs de `statut` : `attente-paiement`, `en-attente`, `confirmee`, `annulee`.

@@ -100,10 +100,8 @@ function dateISOValide(valeur) {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === valeur;
 }
 
-function aujourdhuiParis() {
-  // Format AAAA-MM-JJ dans le fuseau du gîte
-  return new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date());
-}
+// Format AAAA-MM-JJ dans le fuseau du gîte (même calcul que le navigateur, cf. tarifs.js)
+const aujourdhuiParis = require('../../tarifs.js').dateDuJourParis;
 
 function nombreDeNuits(arrivee, depart) {
   return Math.round((new Date(`${depart}T00:00:00Z`) - new Date(`${arrivee}T00:00:00Z`)) / 86400000);

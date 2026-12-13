@@ -1,7 +1,67 @@
 let filtreActifClient = 'validees';
 
-// Annulation en ligne non proposée (CGV) : le client contacte le propriétaire
-const BOUTON_CONTACT_ANNULATION = `<a class="btn-action btn-annuler" href="contact.html" title="Les annulations sont traitées par le propriétaire">Demander une annulation</a>`;
+// Demande d'annulation : envoyée au propriétaire (fonction demander-annulation), qui la traite
+// et rembourse le cas échéant (CGV art. 7). Règle de délai partagée : tarifs.js.
+const STYLE_MENTION = 'color: #94a3b8; font-size: 0.8rem; font-style: italic;';
+
+function dateFr(dateISO) {
+    const [a, m, j] = String(dateISO).split('-');
+    return `${j}/${m}/${a}`;
+}
+
+// Zone "annulation" d'une carte séjour : bouton, ou mention expliquant pourquoi il est absent.
+// Rendu uniquement : le serveur applique la même règle et refuse toute demande hors délai.
+function zoneAnnulationClient(res, reservationIdPourClic, aujourdhui) {
+    if (res.demandeAnnulation) {
+        const le = typeof res.demandeAnnulation.demandeLe === 'string' ? res.demandeAnnulation.demandeLe.slice(0, 10) : '';
+        return `<span style="color: #b45309; font-size: 0.8rem; font-weight: 600;">Annulation demandée${estDateISOValide(le) ? ` le ${dateFr(le)}` : ''} — en cours de traitement</span>`;
+    }
+    const politique = window.politiqueAnnulationClient(res, aujourdhui);
+    if (politique.autorisee) {
+        const echeance = politique.dateLimite
+            ? `<small style="color: #64748b; font-size: 0.78rem;">Annulation possible jusqu'au ${dateFr(politique.dateLimite)} inclus (7 jours avant l'arrivée)</small>`
+            : '';
+        return `${echeance}<button class="btn-action btn-annuler" onclick="demanderAnnulation('${reservationIdPourClic}')">Demander une annulation</button>`;
+    }
+    switch (politique.raison) {
+        case 'sejour-commence':
+            return `<span style="${STYLE_MENTION}">Séjour en cours ou terminé — annulation indisponible</span>`;
+        case 'delai-depasse':
+            return `<span style="${STYLE_MENTION}">Délai d'annulation dépassé (jusqu'au ${dateFr(politique.dateLimite)}, 7 jours avant l'arrivée)</span>`;
+        case 'date-inconnue':
+            return `<a class="btn-action btn-annuler" href="contact.html">Contacter le propriétaire</a>`;
+        default:
+            return '';
+    }
+}
+
+let demandeAnnulationEnCours = false;
+async function demanderAnnulation(reservationId) {
+    if (demandeAnnulationEnCours || typeof reservationId !== 'string' || !reservationId) return;
+    if (!confirm("Envoyer une demande d'annulation au propriétaire ?\nIl vous recontactera pour la traiter (remboursement selon les conditions générales de vente).")) return;
+    const utilisateur = window.firebaseAuth && window.firebaseAuth.currentUser;
+    if (!utilisateur) {
+        alert('Votre session a expiré. Veuillez vous reconnecter.');
+        return;
+    }
+    demandeAnnulationEnCours = true;
+    try {
+        const jeton = await utilisateur.getIdToken();
+        const reponse = await fetch('/.netlify/functions/demander-annulation', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${jeton}` },
+            body: JSON.stringify({ reservationId })
+        });
+        const resultat = await reponse.json().catch(() => ({}));
+        if (!reponse.ok) throw new Error(resultat.erreur || `Erreur serveur (${reponse.status}).`);
+        alert("Votre demande d'annulation a été transmise au propriétaire.");
+    } catch (error) {
+        alert(error.message || "Impossible d'envoyer la demande. Veuillez réessayer.");
+    } finally {
+        demandeAnnulationEnCours = false;
+        await chargerProfilEtReservations();
+    }
+}
 
 document.addEventListener('DOMContentLoaded', function() {
     afficherRetourPaiement();
@@ -176,6 +236,7 @@ async function chargerProfilEtReservations() {
         return;
     }
 
+    const aujourdhui = window.dateDuJourParis();
     conteneurListe.innerHTML = listeAffichee.map(res => {
         const reservationId = typeof res.id === 'string' ? res.id : '';
         const reservationIdPourClic = echapperHTML(
@@ -196,7 +257,7 @@ async function chargerProfilEtReservations() {
         if (estValidee) {
             badgeHtml = `<span class="badge badge-valide">● Séjour confirmé</span>`;
             boutonInfos = idValide ? `<button class="btn-action" style="background:#0f172a; color:white;" onclick="ouvrirModalSejour('${reservationIdPourClic}')">🗝️ Consignes & Arrivée</button>` : '';
-            boutonAction = BOUTON_CONTACT_ANNULATION;
+            boutonAction = idValide ? zoneAnnulationClient(res, reservationIdPourClic, aujourdhui) : '';
         } else if (estAnnulee) {
             badgeHtml = `<span class="badge badge-annule">● Annulée</span>`;
             boutonAction = `<span style="color: #94a3b8; font-size: 0.8rem; font-style: italic;">Dossier clos</span>`;
@@ -205,7 +266,7 @@ async function chargerProfilEtReservations() {
             boutonAction = `<span style="color: #94a3b8; font-size: 0.8rem; font-style: italic;">Sans paiement sous 30 min, la demande est retirée automatiquement.</span>`;
         } else {
             badgeHtml = `<span class="badge badge-attente">● En attente de validation</span>`;
-            boutonAction = BOUTON_CONTACT_ANNULATION;
+            boutonAction = idValide ? zoneAnnulationClient(res, reservationIdPourClic, aujourdhui) : '';
         }
 
         let motifBloc = '';
@@ -235,7 +296,7 @@ async function chargerProfilEtReservations() {
                 ${message ? `<p style="font-size: 0.85rem; color: #64748b; margin: 8px 0; background: #f8fafc; padding: 8px 12px; border-radius: 6px;"><em>« ${message} »</em></p>` : ''}
                 ${motifBloc}
 
-                <div style="margin-top: 14px; display: flex; justify-content: flex-end; align-items: center; gap: 8px; border-top: 1px solid #f1f5f9; padding-top: 12px;">
+                <div style="margin-top: 14px; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid #f1f5f9; padding-top: 12px;">
                     ${boutonInfos}
                     ${boutonAction}
                 </div>
