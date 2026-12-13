@@ -496,13 +496,20 @@ function gererChangementPhoto(e) {
 
 // 7. LIEN DE VALIDATION
 async function envoyerLienValidation() {
+    const { envoyerEmailVerification, MESSAGES_EMAIL_COMPTE } = await import('./firebase-config.js');
+    const utilisateur = window.firebaseAuth && window.firebaseAuth.currentUser;
+    if (!utilisateur) {
+        alert('Votre session a expiré. Veuillez vous reconnecter.');
+        return;
+    }
     try {
-        const authSdk = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
-        await authSdk.sendEmailVerification(window.firebaseAuth.currentUser);
-        alert('Un lien de vérification vient d’être envoyé à ' + recupererEmailActif() + '.');
+        await envoyerEmailVerification(utilisateur);
+        alert(MESSAGES_EMAIL_COMPTE.verificationEnvoyee(utilisateur.email || recupererEmailActif()));
     } catch (error) {
         console.error('Erreur lors de l’envoi de l’e-mail de vérification Firebase:', error);
-        alert('Impossible d’envoyer l’e-mail de vérification. Veuillez réessayer.');
+        alert(error && error.code === 'auth/too-many-requests'
+            ? MESSAGES_EMAIL_COMPTE.verificationTropRapprochee
+            : MESSAGES_EMAIL_COMPTE.verificationEchec);
     }
 }
 

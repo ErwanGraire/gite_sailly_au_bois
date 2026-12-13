@@ -77,7 +77,8 @@ gite_sailly_au_bois/
 ├── firestore.rules       Règles de sécurité Firestore (à publier dans la console Firebase)
 ├── netlify.toml, package.json
 ├── netlify/functions/    creer-paiement, stripe-webhook, rembourser-reservation, notifier-client, envoyer-contact, demander-annulation
-├── netlify/lib/commun.js Firebase Admin, Stripe, vérification du jeton, EmailJS serveur
+├── netlify/lib/commun.js Firebase Admin, Stripe, vérification du jeton, envoi EmailJS serveur
+├── netlify/lib/emails.js Contenu de tous les e-mails EmailJS (objets, textes, récapitulatif, signature)
 └── photo_gite/           Photos (hébergements, parties communes, découverte)
 ```
 
@@ -121,8 +122,16 @@ plus aucun envoi depuis un navigateur.
 
 | Template | Destinataire | Variables |
 |---|---|---|
-| `template_dy98wud` | Propriétaire (adresse fixée dans le template) : nouvelle demande payée, message de contact | `type_notification`, `nom_contact`, `email_contact`, `tel_contact`, `contenu_details` |
-| `template_8ng5jpb` | Client (`{{email_destinataire}}`) : accusé de réception, confirmation, refus | `email_destinataire`, `sujet`, `to_name`, `message_intro`, `details_complementaires`, `action_button_text`, `action_link`, `message_outro` |
+| `template_dy98wud` | Propriétaire (adresse fixée dans le template) : nouvelle demande payée, demande d'annulation, message de contact | `type_notification`, `nom_contact`, `email_contact`, `tel_contact`, `contenu_details` |
+| `template_8ng5jpb` | Client (`{{email_destinataire}}`) : demande reçue, séjour confirmé, refus / annulation, accusé de demande d'annulation | `email_destinataire`, `sujet`, `to_name`, `message_intro`, `details_complementaires`, `action_button_text`, `action_link`, `message_outro` |
+
+Tous les textes sont construits dans [netlify/lib/emails.js](netlify/lib/emails.js) avec des retours à la ligne :
+dans les deux modèles, afficher `message_intro`, `details_complementaires`, `message_outro` et `contenu_details`
+dans un bloc `<div style="white-space: pre-line">…</div>`. La signature du gîte est incluse dans `message_outro`.
+
+E-mails de compte (vérification d'adresse, mot de passe oublié) : envoyés par Firebase Auth en français
+(`auth.languageCode = 'fr'`, [firebase-config.js](firebase-config.js)) ; modèles à personnaliser dans
+Authentication > Templates.
 
 ## Informations pratiques affichées
 

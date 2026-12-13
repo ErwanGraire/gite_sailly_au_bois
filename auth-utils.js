@@ -280,15 +280,15 @@ function initialiserBandeauVerification() {
         const user = window.firebaseAuth && window.firebaseAuth.currentUser;
         if (!user) return;
         boutonRenvoi.disabled = true;
+        const { envoyerEmailVerification, MESSAGES_EMAIL_COMPTE } = await import('./firebase-config.js');
         try {
-            const authSdk = await import('https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js');
-            await authSdk.sendEmailVerification(user);
-            retour.textContent = `Lien envoyé à ${user.email}. Pensez à vérifier vos courriers indésirables.`;
+            await envoyerEmailVerification(user);
+            retour.textContent = MESSAGES_EMAIL_COMPTE.verificationEnvoyee(user.email);
         } catch (error) {
             console.error('Envoi du lien de vérification impossible :', error);
             retour.textContent = error && error.code === 'auth/too-many-requests'
-                ? 'Un lien a déjà été envoyé récemment. Patientez quelques minutes.'
-                : 'Impossible d’envoyer le lien. Réessayez plus tard.';
+                ? MESSAGES_EMAIL_COMPTE.verificationTropRapprochee
+                : MESSAGES_EMAIL_COMPTE.verificationEchec;
         } finally {
             setTimeout(() => { boutonRenvoi.disabled = false; }, 30000);
         }

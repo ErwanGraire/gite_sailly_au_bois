@@ -137,25 +137,6 @@ function quotaSuivant(donnees, maintenant, max, fenetreMs) {
   return { debut: courant.debut, n: courant.n + 1 };
 }
 
-// Tolère les anciennes réservations (champs absents) : une ligne sans donnée est omise
-function recapitulatifSejour(res) {
-  const p = res.paiement || {};
-  const nuits = Number.isInteger(res.nombreNuits) ? ` (${res.nombreNuits} nuit${res.nombreNuits > 1 ? 's' : ''})` : '';
-  return [
-    `Hébergement : ${res.logement}`,
-    `Dates : du ${res.dateArrivee} au ${res.dateDepart}${nuits}`,
-    Number.isInteger(res.nbPersonnes) ? `Nombre de personnes : ${res.nbPersonnes}` : '',
-    'Linge de lit : inclus',
-    typeof res.optionServiettes === 'boolean'
-      ? `Serviettes : ${res.optionServiettes ? `Oui${Number.isFinite(res.prixServiettes) ? ` (+${res.prixServiettes} €)` : ''}` : 'Non'}`
-      : '',
-    Number.isFinite(res.prixTotal) ? `Prix total du séjour : ${euros(Math.round(res.prixTotal * 100))}` : '',
-    Number.isInteger(p.montantAcompteCentimes) ? `Acompte réglé en ligne (30 %) : ${euros(p.montantAcompteCentimes)}` : '',
-    Number.isInteger(p.montantSoldeCentimes) ? `Solde à régler sur place : ${euros(p.montantSoldeCentimes)}` : '',
-    'Arrivée à partir de 17h, départ avant 10h, remise des clés par le propriétaire.'
-  ].filter(Boolean).join('\n');
-}
-
 // --- EmailJS côté serveur (API REST) ---
 // Nécessite dans EmailJS : Account > Security > "Allow EmailJS API for non-browser applications"
 const EMAILJS_SERVICE = 'service_p3hgn5k';
@@ -214,7 +195,6 @@ module.exports = {
   logementsEnConflit,
   sejoursSeChevauchent,
   euros,
-  recapitulatifSejour,
   quotaSuivant,
   envoyerEmail,
   urlSite,

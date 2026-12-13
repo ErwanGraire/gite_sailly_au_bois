@@ -10,8 +10,9 @@
 // Le navigateur n'est jamais cru : statut, dates et propriétaire sont relus dans Firestore.
 const {
   firebase, reponse, ErreurClient, utilisateurDepuisRequete, lireCorpsJSON, gerer,
-  aujourdhuiParis, envoyerEmail, recapitulatifSejour, urlSite
+  aujourdhuiParis, envoyerEmail
 } = require('../lib/commun');
+const emails = require('../lib/emails');
 const { politiqueAnnulationClient } = require('../../tarifs.js');
 
 const MESSAGES_REFUS = {
@@ -50,18 +51,13 @@ exports.handler = gerer(async event => {
     return donnees;
   });
 
-  // L'e-mail ne conditionne pas la demande : elle reste visible dans admin.html
-  try {
-    await envoyerEmail('template_dy98wud', {
-      type_notification: 'Demande d’annulation d’un client',
-      nom_contact: res.nom || '',
-      email_contact: res.email,
-      tel_contact: res.telephone || 'Non renseigné',
-      contenu_details: `${recapitulatifSejour(res)}\n\nÀ traiter : ${urlSite()}/admin.html`
-    });
-  } catch (error) {
-    console.error('E-mail de demande d’annulation non envoyé', reservationId, error);
-  }
+  // Les e-mails ne conditionnent pas la demande : elle reste visible dans admin.html
+  const resultats = await Promise.allSettled([
+    envoyerEmail(emails.TEMPLATE_PROPRIETAIRE, emails.proprietaire.alerteDemandeAnnulation(res)),
+    envoyerEmail(emails.TEMPLATE_CLIENT, emails.client.demandeAnnulationRecue(res))
+  ]);
+  resultats.filter(r => r.status === 'rejected')
+    .forEach(r => console.error('E-mail de demande d’annulation non envoyé', reservationId, r.reason));
 
   return reponse(200, { demandeLe });
 });

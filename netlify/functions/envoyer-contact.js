@@ -7,6 +7,7 @@
 
 const crypto = require('crypto');
 const { firebase, reponse, ErreurClient, lireCorpsJSON, gerer, envoyerEmail, quotaSuivant } = require('../lib/commun');
+const emails = require('../lib/emails');
 
 const SUJETS = ['Question générale', 'Privatisation Domaine', 'Événement de groupe', 'Autre demande'];
 const EMAIL_VALIDE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/;
@@ -50,12 +51,6 @@ exports.handler = gerer(async event => {
     tx.set(quotaRef, quotaSuivant(snap.exists ? snap.data() : null, Date.now(), MAX_PAR_HEURE, 3600 * 1000));
   });
 
-  await envoyerEmail('template_dy98wud', {
-    type_notification: `Contact - ${sujet}`,
-    nom_contact: nom,
-    email_contact: email,
-    tel_contact: telephone || 'Non renseigné',
-    contenu_details: message
-  });
+  await envoyerEmail(emails.TEMPLATE_PROPRIETAIRE, emails.proprietaire.messageContact({ nom, email, telephone, sujet, message }));
   return reponse(200, { ok: true });
 });

@@ -6,7 +6,8 @@
 // - Page expirée     : la demande non payée est supprimée et les dates libérées
 // - Paiement reçu pour une demande qui n'existe plus : remboursement automatique
 
-const { firebase, stripe, reponse, recapitulatifSejour, envoyerEmail, urlSite } = require('../lib/commun');
+const { firebase, stripe, reponse, envoyerEmail } = require('../lib/commun');
+const emails = require('../lib/emails');
 
 function evenementVerifie(event) {
   const signature = event.headers['stripe-signature'] || event.headers['Stripe-Signature'];
@@ -66,26 +67,9 @@ async function paiementReussi(session) {
 
   // Les e-mails ne bloquent jamais la réservation : une erreur est seulement journalisée
   const res = resultat.reservation;
-  const recap = recapitulatifSejour(res);
   const envois = [
-    envoyerEmail('template_dy98wud', {
-      type_notification: 'Nouvelle demande de réservation (acompte payé)',
-      nom_contact: res.nom,
-      email_contact: res.email,
-      tel_contact: res.telephone || 'Non renseigné',
-      contenu_details: `${recap}${res.message ? `\nRemarque : ${res.message}` : ''}\n\nÀ valider ou refuser : ${urlSite()}/admin.html`
-    }),
-    envoyerEmail('template_8ng5jpb', {
-      email_destinataire: res.email,
-      sujet: 'Demande de réservation reçue — Une étape à Sailly-Au-Bois',
-      to_name: res.nom,
-      message_intro: `Nous avons bien reçu votre demande pour "${res.logement}" ainsi que votre acompte. ` +
-        'La réservation sera définitive dès sa validation par le propriétaire. En cas de refus, l’acompte vous sera intégralement remboursé.',
-      details_complementaires: recap,
-      action_button_text: 'Consulter mon espace client',
-      action_link: `${urlSite()}/mon-compte.html`,
-      message_outro: 'Vous recevrez un e-mail dès que le propriétaire aura étudié votre demande.'
-    })
+    envoyerEmail(emails.TEMPLATE_PROPRIETAIRE, emails.proprietaire.nouvelleDemande(res)),
+    envoyerEmail(emails.TEMPLATE_CLIENT, emails.client.demandeRecue(res))
   ];
   const resultats = await Promise.allSettled(envois);
   resultats.filter(r => r.status === 'rejected').forEach(r => console.error('E-mail non envoyé :', r.reason));

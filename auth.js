@@ -1,8 +1,7 @@
-import { auth, db } from './firebase-config.js';
+import { auth, db, envoyerEmailVerification, envoyerEmailReinitialisation, MESSAGES_EMAIL_COMPTE } from './firebase-config.js';
 import {
     createUserWithEmailAndPassword,
     onAuthStateChanged,
-    sendPasswordResetEmail,
     signInWithEmailAndPassword,
     signOut
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
@@ -95,7 +94,9 @@ function messageErreurFirebase(error) {
         case 'auth/user-not-found':
             return 'Email ou mot de passe incorrect.';
         case 'auth/too-many-requests':
-            return 'Trop de tentatives. Veuillez réessayer plus tard.';
+            return 'Trop de tentatives en peu de temps. Veuillez patienter quelques minutes avant de réessayer.';
+        case 'auth/missing-email':
+            return 'Veuillez saisir votre adresse e-mail.';
         case 'auth/network-request-failed':
             return 'Connexion impossible. Vérifiez votre accès à Internet.';
         case 'auth/operation-not-allowed':
@@ -258,10 +259,19 @@ if (formInscription) {
                 });
             }
 
-            afficherMessage('✅ Inscription réussie ! Bienvenue.', 'success');
+            // E-mail de confirmation d'adresse : son échec ne bloque pas l'inscription
+            // (renvoi possible depuis « Mon compte » ou le formulaire de réservation)
+            let messageInscription = '✅ Inscription réussie ! Bienvenue.';
+            try {
+                await envoyerEmailVerification(userCredential.user);
+                messageInscription += ' ' + MESSAGES_EMAIL_COMPTE.verificationEnvoyee(userCredential.user.email || email);
+            } catch (error) {
+                console.error('E-mail de vérification non envoyé à l’inscription :', error);
+            }
+            afficherMessage(messageInscription, 'success');
             setTimeout(() => {
                 window.location.href = 'mon-compte.html';
-            }, 1000);
+            }, 6000);
         } catch (error) {
             if (compteCree) {
                 console.error('Erreur lors de la création du profil Firestore:', error);
@@ -315,7 +325,7 @@ if (formDemandeReset) {
         }
 
         if (Date.now() - dernierEnvoiReset < DELAI_RESET_MS) {
-            afficherAlerteReset('Veuillez patienter une minute avant de demander un nouveau lien.');
+            afficherAlerteReset('Un lien vient déjà d’être envoyé. Patientez une minute avant d’en demander un nouveau, et vérifiez vos courriers indésirables.');
             return;
         }
 
@@ -323,15 +333,18 @@ if (formDemandeReset) {
         submitButton.textContent = 'Envoi en cours...';
 
         try {
-            await sendPasswordResetEmail(auth, email);
+            await envoyerEmailReinitialisation(email);
             dernierEnvoiReset = Date.now();
-            afficherAlerteReset(
-                'Si un compte est associé à cette adresse, un e-mail de réinitialisation vient de lui être envoyé.',
-                'success'
-            );
+            afficherAlerteReset(MESSAGES_EMAIL_COMPTE.reinitialisationEnvoyee(email), 'success');
             formDemandeReset.reset();
         } catch (error) {
-            afficherAlerteReset(messageErreurFirebase(error));
+            // Ne pas révéler si un compte existe : « utilisateur introuvable » = même message que le succès
+            if (error && error.code === 'auth/user-not-found') {
+                dernierEnvoiReset = Date.now();
+                afficherAlerteReset(MESSAGES_EMAIL_COMPTE.reinitialisationEnvoyee(email), 'success');
+            } else {
+                afficherAlerteReset(messageErreurFirebase(error));
+            }
         } finally {
             submitButton.disabled = false;
             submitButton.textContent = 'Envoyer le lien de réinitialisation';

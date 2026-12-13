@@ -198,7 +198,8 @@ if (typeof module !== 'undefined' && module.exports) {
     calculerAcompte,
     obtenirTarif,
     dateDuJourParis,
-    politiqueAnnulationClient
+    politiqueAnnulationClient,
+    DELAI_ANNULATION_DOMAINE_JOURS
   };
 } else {
   window.calculerPrixReservation = calculerPrixReservation;
