@@ -136,12 +136,20 @@ document.addEventListener('DOMContentLoaded', function() {
                 case 'hide':
                     changerMasquage(id, true);
                     break;
-                case 'history':
-                    ouvrirHistoriqueClient(id);
-                    break;
             }
         });
     }
+    // Tableau « Clients enregistrés » : historique du client (clé = e-mail normalisé)
+    const usersBody = document.getElementById('admin-users-body');
+    if (usersBody) {
+        usersBody.addEventListener('click', function(event) {
+            const button = event.target.closest('button[data-action="history"][data-email]');
+            if (button) ouvrirHistoriqueClient(button.dataset.email);
+        });
+    }
+    const recherche = document.getElementById('recherche-client');
+    if (recherche) recherche.addEventListener('input', afficherClientsAdmin);
+
     // Modale historique : seule action possible, réafficher une réservation masquée
     const historique = document.getElementById('historique-client-contenu');
     if (historique) {
@@ -282,12 +290,14 @@ function estMasquee(res) {
     return res.masqueeAdmin === true;
 }
 
-// Seuls les dossiers clos peuvent être masqués : annulés (sans acompte à rembourser) ou
-// séjours validés terminés. Les blocages manuels se gèrent avec « Débloquer ».
+// Seuls les dossiers clos peuvent être masqués : annulés ou refusés (sans acompte restant à
+// rembourser), séjours validés terminés, et demandes jamais traitées dont les dates sont
+// passées (sans acompte à rembourser). Les blocages manuels se gèrent avec « Débloquer ».
 function peutEtreMasquee(res, aujourdhui) {
     if (res.source === 'manuel' || estMasquee(res)) return false;
-    return (res.statut === 'annulee' && !acomptePaye(res)) ||
-        (res.statut === 'confirmee' && sejourTermine(res, aujourdhui));
+    if (res.statut === 'annulee') return !acomptePaye(res);
+    if (res.statut === 'confirmee') return sejourTermine(res, aujourdhui);
+    return sejourTermine(res, aujourdhui) && !acomptePaye(res);
 }
 
 // Clé d'identification d'un client pour l'historique (e-mail normalisé)
@@ -471,7 +481,6 @@ function afficherDonneesAdmin(reservations) {
                         <strong>${nom}</strong><br>
                         <small style="color: #64748b;">${email}</small>
                         ${estTelephoneValide(telephoneBrut) ? `<br><small style="color:#0284c7;"><a href="tel:${telephone}" style="color:inherit; text-decoration:none;">📞 ${telephone}</a></small>` : ''}
-                        ${actionsPermises && cleClient(res) ? `<br><button class="btn-action" data-action="history" data-id="${reservationId}" style="background:#f1f5f9; color:#334155; margin-top:6px;" title="Toutes les réservations de ce client, y compris masquées">🗂️ Historique</button>` : ''}
                     `;
                 }
 
@@ -503,6 +512,11 @@ function afficherDonneesAdmin(reservations) {
                 } else if (actionsPermises && res.statut === 'annulee' && acomptePaye(res)) {
                     actionsHtml += `<small style="color:#b91c1c;">Acompte non remboursé</small>`;
                 } else if (actionsPermises && res.statut === 'annulee') {
+                    actionsHtml += `
+                        <button class="btn-action btn-suppr" data-action="hide" data-id="${reservationId}" title="Retirer de la vue (reste dans l'historique du client)">Masquer</button>
+                    `;
+                } else if (actionsPermises && peutEtreMasquee(res, aujourdhui)) {
+                    // Demande jamais traitée, dates passées, rien à rembourser
                     actionsHtml += `
                         <button class="btn-action btn-suppr" data-action="hide" data-id="${reservationId}" title="Retirer de la vue (reste dans l'historique du client)">Masquer</button>
                     `;
@@ -548,34 +562,96 @@ function afficherDonneesAdmin(reservations) {
         }
     }
 
-    // E. Utilisateurs enregistrés (collection Firestore "users")
+    // E. Clients (comptes + clients connus par leurs réservations)
+    afficherClientsAdmin();
+}
+
+// Minuscules sans accents, pour une recherche tolérante (« Hélène » == « helene »)
+function normaliserRecherche(texte) {
+    return String(texte || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+// Fusionne les profils "users" (hors admin) et les clients issus des réservations, par e-mail :
+// un client qui a réservé sans profil (ou avec une autre casse d'e-mail) apparaît une seule fois.
+function listerClientsAdmin() {
+    const clients = new Map();
+    const comptes = Array.isArray(usersAdmin) ? usersAdmin : [];
+    comptes
+        .filter(u => u && typeof u === 'object' && u.role !== 'admin')
+        .forEach(u => {
+            const cle = cleClient(u);
+            const nom = u.nomComplet || [u.prenom, u.nom].filter(Boolean).join(' ');
+            clients.set(cle || `uid:${u.uid}`, {
+                cle, nom, email: u.email || '', telephone: u.telephone || '',
+                compte: true, dateInscription: u.createdAt || u.dateInscription || '', nbReservations: 0
+            });
+        });
+    lireReservationsAdmin().forEach(r => {
+        const cle = cleClient(r);
+        if (!cle || r.source === 'manuel') return;
+        let client = clients.get(cle);
+        if (!client) {
+            client = { cle, nom: '', email: r.email, telephone: '', compte: false, dateInscription: '', nbReservations: 0 };
+            clients.set(cle, client);
+        }
+        client.nbReservations += 1;
+        if (!client.nom && r.nom) client.nom = r.nom;
+        if (!client.telephone && r.telephone) client.telephone = r.telephone;
+    });
+    return [...clients.values()].sort((a, b) =>
+        String(b.dateInscription).localeCompare(String(a.dateInscription)) ||
+        normaliserRecherche(a.nom).localeCompare(normaliserRecherche(b.nom)));
+}
+
+function afficherClientsAdmin() {
     const usersBody = document.getElementById('admin-users-body');
-    if (usersBody) {
-        if (!Array.isArray(usersAdmin)) {
-            usersBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 20px; color:#94a3b8;">Impossible de charger les clients (vérifiez les règles Firestore).</td></tr>';
-            return;
-        }
-        const clients = usersAdmin
-            .filter(u => u && typeof u === 'object' && u.role !== 'admin')
-            .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-        if (clients.length === 0) {
-            usersBody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 20px; color:#94a3b8;">Aucun utilisateur inscrit</td></tr>';
-        } else {
-            usersBody.innerHTML = clients.map(u => {
-                const nomComplet = u.nomComplet || [u.prenom, u.nom].filter(Boolean).join(' ') || '-';
-                const dateInscription = u.createdAt || u.dateInscription;
-                const dateValide = dateInscription && !Number.isNaN(new Date(dateInscription).getTime());
-                return `
-                <tr>
-                    <td><strong>${echapperHTML(nomComplet)}</strong></td>
-                    <td>${echapperHTML(u.email || '')}</td>
-                    <td><span class="badge badge-valide">Client</span></td>
-                    <td>${estTelephoneValide(u.telephone || '') ? `<a href="tel:${echapperHTML(u.telephone)}">${echapperHTML(u.telephone)}</a>` : '-'}</td>
-                    <td>${dateValide ? echapperHTML(new Date(dateInscription).toLocaleDateString('fr-FR')) : '-'}</td>
-                </tr>`;
-            }).join('');
-        }
+    if (!usersBody || !sessionAdminValidee) return;
+    const champ = document.getElementById('recherche-client');
+    const recherche = normaliserRecherche(champ && champ.value);
+    const effacer = document.getElementById('btn-effacer-recherche');
+    if (effacer) effacer.style.display = recherche ? 'inline-block' : 'none';
+
+    const tous = listerClientsAdmin();
+    // Chaque mot tapé doit figurer dans le nom ou l'e-mail (« dupont jean » trouve « Jean Dupont »)
+    const mots = recherche.split(/\s+/).filter(Boolean);
+    const clients = tous.filter(c => {
+        const cible = normaliserRecherche(`${c.nom} ${c.email}`);
+        return mots.every(mot => cible.includes(mot));
+    });
+
+    const compteur = document.getElementById('count-clients');
+    if (compteur) compteur.textContent = recherche ? `${clients.length} / ${tous.length}` : String(tous.length);
+
+    const avertissement = Array.isArray(usersAdmin) ? '' :
+        '<tr><td colspan="6" style="text-align:center; padding: 12px; color:#b45309;">Comptes clients non chargés (vérifiez les règles Firestore) : seuls les clients issus des réservations sont listés.</td></tr>';
+
+    if (clients.length === 0) {
+        usersBody.innerHTML = avertissement + `<tr><td colspan="6" style="text-align:center; padding: 20px; color:#94a3b8;">${recherche ? 'Aucun client ne correspond à la recherche' : 'Aucun client'}</td></tr>`;
+        return;
     }
+    usersBody.innerHTML = avertissement + clients.map(c => {
+        const dateValide = c.dateInscription && !Number.isNaN(new Date(c.dateInscription).getTime());
+        const boutonHistorique = c.cle
+            ? `<button class="btn-action" data-action="history" data-email="${echapperHTML(c.cle)}" style="background:#f1f5f9; color:#334155;" title="Toutes les réservations de ce client, y compris masquées">🗂️ Historique (${c.nbReservations})</button>`
+            : '-';
+        return `
+        <tr>
+            <td><strong>${echapperHTML(c.nom || '-')}</strong></td>
+            <td>${echapperHTML(c.email || '-')}</td>
+            <td>${c.compte ? '<span class="badge badge-valide">Client</span>' : '<span class="badge badge-attente" title="A réservé sans profil client enregistré">Sans compte</span>'}</td>
+            <td>${estTelephoneValide(c.telephone) ? `<a href="tel:${echapperHTML(c.telephone)}">${echapperHTML(c.telephone)}</a>` : '-'}</td>
+            <td>${dateValide ? echapperHTML(new Date(c.dateInscription).toLocaleDateString('fr-FR')) : '-'}</td>
+            <td>${boutonHistorique}</td>
+        </tr>`;
+    }).join('');
+}
+
+function effacerRechercheClient() {
+    const champ = document.getElementById('recherche-client');
+    if (!champ) return;
+    champ.value = '';
+    afficherClientsAdmin();
+    champ.focus();
 }
 
 // 4. BLOQUER DES DATES MANUELLEMENT (Airbnb, Téléphone, Travaux)
@@ -904,36 +980,36 @@ async function changerMasquage(id, masquer) {
     const res = lireReservationsAdmin().find(r => r.id === id);
     if (!res) return;
     if (masquer && !peutEtreMasquee(res, dateDuJourLocale())) {
-        alert('Seuls les dossiers clos (annulés sans acompte à rembourser, ou séjours terminés) peuvent être masqués.');
+        alert('Seuls les dossiers clos peuvent être masqués : séjours terminés, réservations annulées ou refusées, sans acompte restant à rembourser.');
         return;
     }
     if (masquer && !confirm("Masquer cette réservation des listes ?\nElle reste enregistrée et visible dans l'historique du client.")) return;
     try {
         await updateDoc(doc(db, 'reservations', id), { masqueeAdmin: masquer });
         res.masqueeAdmin = masquer;
-        await chargerDonneesAdmin();
+        // Rendu immédiat depuis l'état local : listes et compteurs à jour sans rechargement
+        afficherDonneesAdmin(lireReservationsAdmin());
         // Garder l'historique ouvert à jour après un « Réafficher »
-        if (!masquer) ouvrirHistoriqueClient(id);
+        if (!masquer) ouvrirHistoriqueClient(cleClient(res));
     } catch (error) {
         console.error('Erreur de masquage :', error);
         alert("Impossible de modifier l'affichage de cette réservation.");
     }
 }
 
-// Toutes les réservations du client (même e-mail), masquées comprises, plus récentes d'abord
-function ouvrirHistoriqueClient(id) {
-    const reservations = lireReservationsAdmin();
-    const reference = reservations.find(r => r.id === id);
-    const cle = reference ? cleClient(reference) : '';
-    if (!cle) return;
-
-    const sejours = reservations
+// Toutes les réservations du client (même e-mail, casse ignorée), masquées comprises, plus récentes d'abord
+function ouvrirHistoriqueClient(cle) {
+    if (typeof cle !== 'string' || !cle) return;
+    const client = listerClientsAdmin().find(c => c.cle === cle);
+    const sejours = lireReservationsAdmin()
         .filter(r => cleClient(r) === cle)
         .sort((a, b) => String(b.dateArrivee).localeCompare(String(a.dateArrivee)));
 
     document.getElementById('historique-client-titre').textContent =
-        `${reference.nom || 'Client'} — ${reference.email} (${sejours.length} réservation${sejours.length > 1 ? 's' : ''})`;
-    document.getElementById('historique-client-contenu').innerHTML = sejours.map(r => {
+        `${(client && client.nom) || 'Client'} — ${cle} (${sejours.length} réservation${sejours.length > 1 ? 's' : ''})`;
+    document.getElementById('historique-client-contenu').innerHTML = sejours.length === 0
+        ? '<p style="color:#94a3b8; text-align:center; margin: 20px 0;">Aucune réservation pour ce client.</p>'
+        : sejours.map(r => {
         const infos = r.source === 'manuel' ? [] : construireInfosReservation(r).lignes;
         return `
             <div style="border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; ${estMasquee(r) ? 'background:#f8fafc;' : ''}">
@@ -983,5 +1059,6 @@ Object.assign(window, {
     fermerModalRefus,
     confirmerRefusReservation,
     changerMotifPredefini,
-    fermerHistoriqueClient
+    fermerHistoriqueClient,
+    effacerRechercheClient
 });

@@ -352,7 +352,15 @@
 
     <!-- 4. UTILISATEURS INSCRITS -->
     <div class="admin-section">
-        <h3 style="margin-top:0; margin-bottom: 15px;">Clients enregistrés</h3>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 15px;">
+            <h3 style="margin: 0;">Clients enregistrés <span id="count-clients" style="display:inline-block; background: rgba(0,0,0,0.08); padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 600; vertical-align: middle;">0</span></h3>
+            <div style="display: flex; align-items: center; gap: 6px;">
+                <input type="search" id="recherche-client" aria-label="Rechercher un client par nom, prénom ou e-mail" placeholder="🔍 Nom, prénom ou e-mail…" autocomplete="off" maxlength="100"
+                       style="padding: 8px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-family: inherit; font-size: 0.85rem; min-width: 240px;">
+                <button type="button" id="btn-effacer-recherche" onclick="effacerRechercheClient()" class="btn-action"
+                        style="display: none; background:#e2e8f0; color:#334155;" title="Effacer la recherche">✕ Effacer</button>
+            </div>
+        </div>
         <div class="table-responsive">
             <table>
                 <thead>
@@ -362,6 +370,7 @@
                         <th>Compte</th>
                         <th>Téléphone</th>
                         <th>Date d'inscription</th>
+                        <th>Historique</th>
                     </tr>
                 </thead>
                 <tbody id="admin-users-body"></tbody>
