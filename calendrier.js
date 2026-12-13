@@ -142,15 +142,16 @@ function genererCalendrier() {
       const iso = d.toISOString().split('T')[0];
       if (!occupationParDate[iso]) occupationParDate[iso] = {};
 
-      const log = logement;
-      // Si domaine complet réservé, tous les sous-logements sont occupés
-      if (log.includes("Domaine complet")) {
-        LISTE_LOGEMENTS.forEach(l => {
-          occupationParDate[iso][l] = r.statut;
-        });
-        occupationParDate[iso]["Domaine complet"] = r.statut;
+      // Si domaine complet réservé, tous les sous-logements sont occupés.
+      // Un statut « confirmee » n'est jamais écrasé par une demande en attente sur la même nuit.
+      const noter = cle => {
+        if (occupationParDate[iso][cle] !== 'confirmee') occupationParDate[iso][cle] = r.statut;
+      };
+      if (logement.includes("Domaine complet")) {
+        LISTE_LOGEMENTS.forEach(noter);
+        noter("Domaine complet");
       } else {
-        occupationParDate[iso][log] = r.statut;
+        noter(logement);
       }
     }
   });
@@ -235,12 +236,11 @@ function genererCalendrier() {
         statutJour = aDuConfirme ? 'booked' : 'pending';
       }
     } else if (isAdmin && logementActif === "Vue Globale") {
-      // Vue globale admin
-      const nbOccupes = Object.keys(occJour).length;
-      if (nbOccupes >= 5 || occJour["Domaine complet"]) {
-        statutJour = 'booked';
-      } else if (nbOccupes > 0) {
-        statutJour = 'pending';
+      // Vue globale admin : orange tant qu'une demande de la nuit reste à traiter
+      // (en attente de validation ou de paiement), rouge si tout ce qui l'occupe est validé.
+      const statuts = Object.values(occJour);
+      if (statuts.length > 0) {
+        statutJour = statuts.every(st => st === 'confirmee') ? 'booked' : 'pending';
       }
     } else {
       // Pour une chambre individuelle
@@ -255,12 +255,16 @@ function genererCalendrier() {
     if (isPast) {
       dayEl.classList.add('past');
     } else if (isAdmin) {
+      // Infobulle : chaque logement occupé avec son statut réel
+      const detail = Object.entries(occJour)
+        .map(([l, st]) => `${l} : ${st === 'confirmee' ? 'réservé' : 'en attente'}`)
+        .join('\n');
       if (statutJour === 'booked') {
         dayEl.classList.add('booked');
-        dayEl.title = `Réservé : ${Object.keys(occJour).join(', ')}`;
+        dayEl.title = detail;
       } else if (statutJour === 'pending') {
         dayEl.classList.add('pending');
-        dayEl.title = `Demande en attente : ${Object.keys(occJour).join(', ')}`;
+        dayEl.title = detail;
       } else {
         dayEl.classList.add('dispo');
       }
