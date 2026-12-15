@@ -338,7 +338,7 @@ function recapTarifaireClient(res) {
     const euros = c => `${(c / 100).toLocaleString('fr-FR')} €`;
     if (paiement && paiement.statut === 'paye' && Number.isFinite(paiement.montantSoldeCentimes)) {
         morceaux.push(`Acompte payé : ${euros(paiement.montantPayeCentimes ?? paiement.montantAcompteCentimes)}`);
-        morceaux.push(`Solde sur place : ${euros(paiement.montantSoldeCentimes)}`);
+        morceaux.push(`Solde sur place (espèces ou chèque) : ${euros(paiement.montantSoldeCentimes)}`);
     } else if (paiement && paiement.statut === 'rembourse' && Number.isFinite(paiement.montantRembourseCentimes)) {
         morceaux.push(`Acompte remboursé : ${euros(paiement.montantRembourseCentimes)}`);
     }
@@ -394,6 +394,17 @@ async function ouvrirModalSejour(id) {
         <h4 style="margin: 0 0 10px 0; font-size: 0.95rem; color: #0f172a;">🔑 Remise des clés</h4>
         <p style="font-size: 0.88rem; color: #475569; margin: 0 0 14px 0;">
             Les clés sont à récupérer directement auprès du propriétaire à votre arrivée.
+        </p>
+
+        <h4 style="margin: 0 0 10px 0; font-size: 0.95rem; color: #0f172a;">💶 Règlement du séjour</h4>
+        <p style="font-size: 0.88rem; color: #475569; margin: 0 0 14px 0;">
+            • <strong>Acompte :</strong> 30 % réglés en ligne lors de la réservation<br>
+            • <strong>Solde :</strong> le reste de la somme est à régler sur place à votre arrivée, en espèces ou par chèque
+        </p>
+
+        <h4 style="margin: 0 0 10px 0; font-size: 0.95rem; color: #0f172a;">🐕 Animaux</h4>
+        <p style="font-size: 0.88rem; color: #475569; margin: 0 0 14px 0;">
+            Les chiens sont autorisés uniquement à condition que leurs propriétaires s&#39;en occupent bien et veillent au respect des lieux et de la tranquillité du domaine.
         </p>
 
         <div style="background: #ecfdf5; border-left: 4px solid #10b981; padding: 12px; border-radius: 6px; margin-bottom: 18px;">

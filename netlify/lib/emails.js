@@ -35,7 +35,9 @@ const CONSIGNES_ARRIVEE = [
   '• Arrivée à partir de 17h00, départ avant 10h00',
   `• Adresse : ${GITE.adresse}`,
   '• Les clés vous sont remises en main propre par le propriétaire',
-  '• Stationnement gratuit dans la cour'
+  '• Paiement : l’acompte de 30 % a été réglé en ligne lors de la réservation ; le solde restant est à régler sur place à votre arrivée, en espèces ou par chèque',
+  '• Stationnement gratuit dans la cour',
+  "• Les chiens sont autorisés uniquement à condition que leurs propriétaires s'en occupent bien et veillent au respect des lieux et de la tranquillité du domaine."
 ].join('\n');
 
 // --- Mise en forme ---------------------------------------------------------
@@ -95,7 +97,7 @@ function recapitulatifSejour(res, { avecPaiement = true } = {}) {
     Number.isInteger(p.montantAcompteCentimes) && p.statut === 'paye'
       ? `• Acompte réglé en ligne (30 %) : ${euros(p.montantAcompteCentimes)}` : '',
     Number.isInteger(p.montantSoldeCentimes) && p.statut === 'paye'
-      ? `• Solde à régler sur place : ${euros(p.montantSoldeCentimes)}` : ''
+      ? `• Solde à régler sur place à l’arrivée (espèces ou chèque) : ${euros(p.montantSoldeCentimes)}` : ''
   ];
   return lignes.filter(Boolean).join('\n');
 }

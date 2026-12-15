@@ -248,7 +248,7 @@ function mettreAJourEstimationReservation() {
     estimation.textContent = `Estimation pour ${nuits} nuit${nuits > 1 ? 's' : ''} : ${formatEuros(tarif.prixHebergement)} pour l’hébergement` +
         (serviettes.checked ? ` + ${formatEuros(tarif.prixServiettes)} de serviettes` : '') +
         `, soit ${formatEuros(tarif.total)} au total. ` +
-        `Acompte de 30 % payé en ligne : ${formatEuros(acompteCentimes / 100)} · solde sur place : ${formatEuros(soldeCentimes / 100)}.`;
+        `Acompte de 30 % payé en ligne : ${formatEuros(acompteCentimes / 100)} · solde sur place (espèces ou chèque) : ${formatEuros(soldeCentimes / 100)}.`;
 }
 
 function configurerOccupationEtEstimation() {
