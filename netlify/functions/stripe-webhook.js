@@ -102,6 +102,14 @@ exports.handler = async event => {
   try {
     if (evenement.type === 'checkout.session.completed') await paiementReussi(evenement.data.object);
     else if (evenement.type === 'checkout.session.expired') await paiementExpire(evenement.data.object);
+    else if (evenement.type === 'payment_intent.payment_failed') {
+      // Carte refusée : la page Stripe Checkout reste ouverte et le client peut réessayer.
+      // Rien à modifier ici : si personne ne paie, checkout.session.expired libère les dates.
+      const pi = evenement.data.object;
+      console.warn('Paiement refusé', pi.metadata && pi.metadata.reservationId,
+        pi.last_payment_error && pi.last_payment_error.code);
+    }
+    // Tout autre type d'événement est ignoré et acquitté (200) pour que Stripe ne le renvoie pas.
   } catch (error) {
     // Code 500 : Stripe renverra l'événement plus tard (traitement idempotent)
     console.error('Traitement du webhook impossible', evenement.type, error);

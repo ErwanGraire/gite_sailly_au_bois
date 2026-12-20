@@ -161,7 +161,7 @@ local (jamais commité) contenant les variables ci-dessous, en clés Stripe **de
    | Variable | Origine |
    |---|---|
    | `STRIPE_SECRET_KEY` | Stripe > Développeurs > Clés API (`sk_test_…` puis `sk_live_…`) |
-   | `STRIPE_WEBHOOK_SECRET` | Stripe > Webhooks > endpoint `https://<site>/.netlify/functions/stripe-webhook`, événements `checkout.session.completed` et `checkout.session.expired` |
+   | `STRIPE_WEBHOOK_SECRET` | Stripe > Webhooks > endpoint `https://<site>/.netlify/functions/stripe-webhook`, événements `checkout.session.completed`, `checkout.session.expired` et `payment_intent.payment_failed` (journalisé seulement) |
    | `FIREBASE_SERVICE_ACCOUNT` | Firebase > Paramètres > Comptes de service > clé privée (JSON encodé en base64) |
    | `EMAILJS_PRIVATE_KEY` | EmailJS > Account > Security ; activer « Allow EmailJS API for non-browser applications » |
 
