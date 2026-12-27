@@ -1550,6 +1550,68 @@ a { transition: color 0.2s var(--ease); }
     transform: translateY(-2px);
 }
 
+/* Variante sur fond clair : le contour blanc y serait invisible */
+#verification-email-requise .btn-outline,
+.contact-wrapper .btn-outline {
+    margin-left: 0;
+    color: var(--primary-dark);
+    border-color: var(--primary-dark);
+    background: #fff;
+}
+
+#verification-email-requise .btn-outline:hover,
+.contact-wrapper .btn-outline:hover {
+    color: #fff;
+    background: var(--primary-dark);
+}
+
+/* --- Actions et statuts des séjours (mon-compte et admin) ------------------ */
+.btn-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 12px;
+    border: none;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.4;
+    text-decoration: none;
+    cursor: pointer;
+    transition: opacity 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.btn-action:hover { opacity: 0.88; }
+.btn-valider { background: #15803d; color: white; }
+.btn-refuser { background: #dc2626; color: white; }
+.btn-suppr { background: #f1f5f9; color: #475569; }
+.btn-suppr:hover { background: #fee2e2; color: #b91c1c; }
+
+.btn-annuler {
+    padding: 5px 11px;
+    border: 1px solid var(--primary-dark);
+    background: #fff;
+    color: var(--primary-dark);
+}
+
+.btn-annuler:hover { background: var(--primary-soft); }
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.badge-attente { background: #fef3c7; color: #92400e; }
+.badge-valide { background: #dcfce7; color: #166534; }
+.badge-annule { background: #fee2e2; color: #b91c1c; }
+
 .btn-book-small {
     background: var(--primary-soft);
     color: var(--primary-dark);
@@ -2261,4 +2323,141 @@ footer {
     .booking-form { padding: 24px 18px; }
     .cookie-actions { width: 100%; }
     .cookie-actions .btn-cookie { flex: 1; }
+}
+
+/* ==========================================================================
+   Confort tactile et lisibilité sur mobile (360 à 768 px)
+   Le préfixe « body » l'emporte sur les <style> propres à chaque page.
+   ========================================================================== */
+@media (max-width: 768px) {
+    img,
+    video,
+    iframe {
+        max-width: 100%;
+    }
+
+    img {
+        height: auto;
+    }
+
+    .hero-content {
+        padding-left: 20px;
+        padding-right: 20px;
+    }
+
+    /* 16px minimum : en dessous, iOS zoome à la mise au point du champ.
+       !important car certains champs portent leur taille en style inline. */
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+        max-width: 100%;
+        min-height: 44px;
+        font-size: 16px !important;
+    }
+
+    /* Zones tactiles de 44 x 44 px */
+    body .btn,
+    body .btn-nav-small,
+    body .btn-tarifs-small,
+    body .btn-book-small,
+    body .btn-tarifs-domaine,
+    body .btn-cookie,
+    body .btn-action,
+    body .auth-tab,
+    body .calendar-nav button {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    a.btn,
+    a.btn-nav-small,
+    a.btn-book-small,
+    .navbar .nav-links li > a.btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+    }
+
+    body .modal-close-btn {
+        width: 44px;
+        height: 44px;
+    }
+
+    .logo,
+    body .spot-link,
+    body .info-text a {
+        min-height: 44px;
+    }
+
+    body .info-text a {
+        display: inline-flex;
+        align-items: center;
+    }
+
+    footer a {
+        display: inline-block;
+        min-width: 44px;
+        padding: 11px 6px;
+    }
+
+    #lien-mdp-oublie {
+        display: inline-block;
+        padding: 13px 0;
+    }
+
+    /* Menu burger : reste défilable si l'écran est peu haut (paysage) */
+    .navbar .nav-links {
+        max-height: calc(100vh - 80px);
+        overflow-y: auto;
+    }
+
+    /* Case CGV : le texte et son lien se suivent au lieu de former des colonnes */
+    label[for="booking-cgv"] {
+        display: block;
+    }
+
+    label[for="booking-cgv"] input {
+        margin-right: 8px;
+        vertical-align: middle;
+    }
+
+    #admin-filter-logement {
+        width: 100%;
+        margin-top: 8px;
+    }
+}
+
+/* Calendrier : 7 colonnes d'au moins 44 px dès 360 px de large */
+@media (max-width: 480px) {
+    .calendar-wrapper {
+        margin-left: -8px;
+        margin-right: -8px;
+        padding: 16px 4px;
+    }
+
+    .calendar-grid {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 2px;
+    }
+
+    .calendar-day {
+        font-size: 0.95rem;
+    }
+
+    .calendar-day-header {
+        font-size: 0.7rem;
+    }
+
+    .calendar-nav {
+        padding: 0 8px;
+    }
+
+    .calendar-nav button {
+        font-size: 1.1rem;
+    }
+
+    .calendar-nav-label {
+        display: none;
+    }
 }

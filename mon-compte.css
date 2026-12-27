@@ -157,3 +157,23 @@
      word-break: break-all; /* Coupe l'email s'il est vraiment trop long */
      font-size: 1rem;
  }
+
+/* --- Mobile (360 à 768 px) --- */
+@media (max-width: 768px) {
+    .account-page-wrapper { margin-top: 90px; }
+
+    .profile-card,
+    .reservations-card { padding: 24px 18px; }
+
+    .client-tab,
+    .btn-small-link,
+    #modal-details-sejour button {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .photo-edit-btn {
+        width: 44px;
+        height: 44px;
+    }
+}

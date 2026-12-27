@@ -179,9 +179,9 @@ function genererCalendrier() {
     <div class="calendar-wrapper">
       ${selectAdminHtml}
       <div class="calendar-nav">
-        <button type="button" id="prev-month">&larr; Précédent</button>
+        <button type="button" id="prev-month" aria-label="Mois précédent">&larr; <span class="calendar-nav-label">Précédent</span></button>
         <h4>${moisNoms[currentMonth]} ${currentYear}</h4>
-        <button type="button" id="next-month">Suivant &rarr;</button>
+        <button type="button" id="next-month" aria-label="Mois suivant"><span class="calendar-nav-label">Suivant</span> &rarr;</button>
       </div>
       <div class="calendar-grid" id="days-grid"></div>
       <div class="calendar-legend">

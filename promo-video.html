@@ -109,6 +109,11 @@
     }
     .status.warn { color: #9a4f44; }
     .status.ok { color: var(--sauge-fonce); }
+
+    @media (max-width: 768px) {
+        button { min-width: 44px; min-height: 44px; }
+        input[type="range"] { min-height: 44px; }
+    }
 </style>
 </head>
 <body>
