@@ -330,13 +330,159 @@ const ONGLETS_STATUT = {
     }
 };
 
+function activerOnglet(statut) {
+    statutFiltreActif = statut;
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.status === statut);
+    });
+}
+
 function changerOngletStatut(nouveauStatut) {
     if (!Object.hasOwn(ONGLETS_STATUT, nouveauStatut)) return;
-    statutFiltreActif = nouveauStatut;
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.status === nouveauStatut);
-    });
+    activerOnglet(nouveauStatut);
     chargerDonneesAdmin();
+}
+
+// 2 bis. BANDEAUX DU PLANNING (lecture seule : toute action se fait dans le tableau du bas)
+const TEINTES_LOGEMENT = {
+    'La Bergerie': '#1d4ed8',
+    "L'Écurie": '#7e22ce',
+    "L'Étable": '#0f766e',
+    'Le Pigeonnier': '#be185d',
+    'Le Grenier': '#c2410c'
+};
+const TEINTE_DOMAINE = '#1e293b';
+
+function logementReservation(res) {
+    return typeof res.logement === 'string' && res.logement ? res.logement : 'Domaine complet';
+}
+
+function apparenceBandeau(res) {
+    if (res.source === 'manuel') return { classe: 'bandeau-bloque', libelle: 'Bloqué par l\'hôte' };
+    if (res.statut === 'confirmee') return { classe: 'bandeau-confirmee', libelle: 'Validée' };
+    if (res.statut === 'attente-paiement') return { classe: 'bandeau-attente', libelle: 'Paiement en cours' };
+    return { classe: 'bandeau-attente', libelle: 'À traiter' };
+}
+
+function reservationsDuPlanning(logementActif) {
+    return lireReservationsAdmin().filter(r => {
+        if (r.statut === 'annulee' || estMasquee(r)) return false;
+        if (!estDateISOValide(r.dateArrivee) || !estDateISOValide(r.dateDepart)) return false;
+        const logement = logementReservation(r);
+        return logementActif === 'Vue Globale' || logementActif.includes('Domaine complet') ||
+            logement.includes('Domaine complet') || logement === logementActif;
+    }).sort((a, b) => a.dateArrivee.localeCompare(b.dateArrivee) ||
+        b.dateDepart.localeCompare(a.dateDepart) || String(a.id).localeCompare(String(b.id)));
+}
+
+function jourSuivantISO(dateISO) {
+    const d = new Date(`${dateISO}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    return d.toISOString().slice(0, 10);
+}
+
+function creerBandeau(res, debut, fin, ligne, dates) {
+    const { classe, libelle } = apparenceBandeau(res);
+    const logement = logementReservation(res);
+    const nom = res.nom || 'Client sans nom';
+    const bandeau = document.createElement('button');
+    bandeau.type = 'button';
+    bandeau.className = `bandeau-sejour ${classe}`;
+    // Le séjour commence avant ou se poursuit après ce segment de semaine
+    bandeau.classList.toggle('suite-avant', dates[debut] > res.dateArrivee);
+    bandeau.classList.toggle('suite-apres', jourSuivantISO(dates[fin]) < res.dateDepart);
+    bandeau.style.gridArea = `${ligne + 1} / ${debut + 1} / auto / ${fin + 2}`;
+    bandeau.style.setProperty('--teinte-logement', TEINTES_LOGEMENT[logement] || TEINTE_DOMAINE);
+    bandeau.title = `${nom}\n${logement}\nDu ${res.dateArrivee} au ${res.dateDepart}\nStatut : ${libelle}`;
+    bandeau.setAttribute('aria-label', bandeau.title.replaceAll('\n', ', '));
+    const texte = document.createElement('span');
+    texte.className = 'bandeau-texte';
+    const client = document.createElement('strong');
+    client.textContent = nom;
+    texte.append(client, ` ${logement}`);
+    bandeau.append(texte);
+    bandeau.addEventListener('click', () => afficherDetailPlanning(res));
+    return bandeau;
+}
+
+// Appelée par genererCalendrier() : superpose à chaque semaine une couche de même largeur.
+// Comme les cases, un bandeau couvre les nuits occupées (jour de départ exclu).
+function afficherBandeauxPlanning(grille, logementActif) {
+    fermerDetailPlanning();
+    const cases = [...grille.children];
+    // Placement explicite : sinon la grille décalerait les cases autour des couches ajoutées
+    cases.forEach((el, i) => {
+        el.style.gridArea = `${Math.floor(i / 7) + 1} / ${i % 7 + 1}`;
+    });
+    const reservations = reservationsDuPlanning(logementActif);
+
+    for (let i = 7; i < cases.length; i += 7) {
+        const dates = cases.slice(i, i + 7).map(el => el.dataset.date);
+        const couche = document.createElement('div');
+        couche.className = 'bandeaux-semaine';
+        couche.style.gridRow = String(i / 7 + 1);
+        const finDeLigne = []; // dernière colonne occupée, pour chaque ligne empilée
+
+        reservations.forEach(res => {
+            const occupe = date => date && date >= res.dateArrivee && date < res.dateDepart;
+            const debut = dates.findIndex(occupe);
+            if (debut === -1) return;
+            const fin = dates.findLastIndex(occupe);
+            let ligne = finDeLigne.findIndex(colonne => colonne < debut);
+            if (ligne === -1) ligne = finDeLigne.length;
+            finDeLigne[ligne] = fin;
+            couche.append(creerBandeau(res, debut, fin, ligne, dates));
+        });
+        if (couche.children.length) grille.append(couche);
+    }
+}
+
+function fermerDetailPlanning() {
+    const detail = document.getElementById('planning-detail');
+    if (detail) detail.replaceChildren();
+}
+
+function afficherDetailPlanning(res) {
+    const detail = document.getElementById('planning-detail');
+    if (!detail) return;
+    detail.innerHTML = `
+        <div class="planning-detail-carte">
+            <div>
+                <strong>${echapperHTML(res.nom || 'Client sans nom')}</strong>
+                <span class="logement-tag">${echapperHTML(logementReservation(res))}</span>
+                ${badgeStatutAdmin(res)}
+                <p>Du <strong>${echapperHTML(res.dateArrivee)}</strong> au <strong>${echapperHTML(res.dateDepart)}</strong></p>
+            </div>
+            <button type="button" class="btn-action btn-voir-fiche">Voir la fiche en bas &darr;</button>
+        </div>
+    `;
+    detail.querySelector('.btn-voir-fiche').addEventListener('click', () => allerVersFiche(res.id));
+    detail.scrollIntoView({ behavior: comportementDefilement(), block: 'nearest' });
+}
+
+function comportementDefilement() {
+    return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+}
+
+// Ouvre l'onglet contenant la réservation, défile jusqu'à sa ligne et la surligne
+function allerVersFiche(id) {
+    const res = lireReservationsAdmin().find(r => r.id === id);
+    if (!res) return;
+    const aujourdhui = dateDuJourLocale();
+    if (!ONGLETS_STATUT[statutFiltreActif].filtre(res, aujourdhui)) {
+        activerOnglet(Object.keys(ONGLETS_STATUT).find(cle => ONGLETS_STATUT[cle].filtre(res, aujourdhui)));
+    }
+    const filtre = document.getElementById('filtre-table-logement');
+    if (filtre && !logementReservation(res).includes(filtre.value)) filtre.value = 'tous';
+    afficherDonneesAdmin(lireReservationsAdmin());
+
+    const fiche = [...document.querySelectorAll('#admin-res-body tr')].find(tr => tr.dataset.reservationId === id);
+    if (!fiche) return;
+    fiche.tabIndex = -1;
+    fiche.focus({ preventScroll: true });
+    fiche.scrollIntoView({ behavior: comportementDefilement(), block: 'center', inline: 'start' });
+    fiche.classList.add('fiche-surlignee');
+    setTimeout(() => fiche.classList.remove('fiche-surlignee'), 3500);
 }
 
 // 3. CHARGEMENT ET RENDU DU TABLEAU DE BORD
@@ -537,7 +683,7 @@ function afficherDonneesAdmin(reservations) {
                 }
 
                 return `
-                    <tr>
+                    <tr data-reservation-id="${reservationId}">
                         <td>${colonneClient}</td>
                         <td>
                             <span class="logement-tag">${logement}</span>
@@ -1049,6 +1195,7 @@ async function notifierClient(reservationId, type) {
 }
 
 Object.assign(window, {
+    afficherBandeauxPlanning,
     tentativeConnexionAdmin,
     deconnecterAdmin,
     bloquerDatesManuel,

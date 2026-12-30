@@ -1,6 +1,7 @@
 node_modules/
 .netlify/
 .env
+.env.*
 # Graphify (artefacts générés localement)
 graphify-out/
 .graphify_*

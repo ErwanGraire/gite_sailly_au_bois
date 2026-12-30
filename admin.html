@@ -162,6 +162,88 @@
             flex-wrap: wrap;
         }
 
+        /* Planning : bandeaux de séjour superposés aux cases */
+        .admin-container .calendar-wrapper { max-width: none; }
+        .admin-container .calendar-grid {
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 6px;
+        }
+        .admin-container .calendar-day {
+            aspect-ratio: auto;
+            min-height: 72px;
+            align-items: flex-start;
+            justify-content: flex-start;
+            padding: 6px 8px;
+            cursor: default;
+        }
+        .admin-container .calendar-day.past { background: #f8fafc; color: #475569; }
+        .admin-container .calendar-day.booked { color: #8a3f34; }
+        .admin-container .calendar-day.pending { color: #7c4a03; }
+        .admin-container .calendar-day.dispo:hover {
+            background: #f2f6ed;
+            color: #435733;
+            border-color: #dbe6cf;
+            transform: none;
+            box-shadow: none;
+        }
+
+        /* Même zone de grille que les 7 cases : la semaine s'agrandit avec le nombre de bandeaux */
+        .bandeaux-semaine {
+            grid-column: 1 / -1;
+            z-index: 1;
+            display: grid;
+            grid-template-columns: subgrid;
+            grid-auto-rows: 26px;
+            row-gap: 4px;
+            align-content: start;
+            padding: 36px 0 8px;
+            pointer-events: none;
+        }
+        .bandeau-sejour {
+            pointer-events: auto;
+            min-width: 0;
+            margin: 0 4px;
+            padding: 0 8px;
+            border: 1px solid;
+            border-radius: 7px;
+            font-family: inherit;
+            font-size: 0.78rem;
+            text-align: left;
+            cursor: pointer;
+        }
+        .bandeau-sejour:hover { filter: brightness(0.95); }
+        .bandeau-sejour:focus-visible { outline: 3px solid #0f172a; outline-offset: 1px; }
+        .bandeau-sejour.suite-avant { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+        .bandeau-sejour.suite-apres { margin-right: 0; border-right-style: dotted; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+        .bandeau-texte {
+            display: block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .bandeau-confirmee { background: #dcfce7; color: #166534; border-color: #86c99b; }
+        .bandeau-attente { background: #fef3c7; color: #92400e; border-color: #d9a441; border-top-style: dashed; border-bottom-style: dashed; }
+        .bandeau-bloque { background: #e2e8f0; color: #334155; border-color: #94a3b8; }
+        .bandeau-sejour { border-left: 5px solid var(--teinte-logement); }
+        .legend-color[class*="bandeau-"] { border-width: 1px; border-style: solid; }
+
+        .planning-detail-carte {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 14px;
+            margin-top: 16px;
+            padding: 14px 18px;
+            border: 1px solid #cbd5e1;
+            border-radius: 12px;
+            background: #f8fafc;
+        }
+        .planning-detail-carte p { margin: 6px 0 0; }
+        .btn-voir-fiche { background: #0f172a; color: white; }
+        tr.fiche-surlignee td { background-color: #fef08a; }
+        #admin-res-body tr:focus { outline: none; }
+
         /* Overlay connexion */
         #admin-login-overlay {
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
@@ -199,6 +281,16 @@
                 min-width: 44px;
                 min-height: 44px;
             }
+
+            /* Le mois défile horizontalement : les noms restent lisibles */
+            .admin-container .calendar-grid {
+                grid-template-columns: repeat(7, minmax(92px, 1fr));
+                overflow-x: auto;
+                padding-bottom: 8px;
+            }
+            .bandeaux-semaine { grid-auto-rows: 44px; }
+            .bandeau-texte strong { display: block; overflow: hidden; text-overflow: ellipsis; }
+            .btn-voir-fiche { width: 100%; }
 
             .toolbar > div,
             .filter-select,
@@ -277,6 +369,7 @@
     <div class="admin-section">
         <h3 style="margin-top:0; margin-bottom: 15px;">Planning visuel des hébergements</h3>
         <div id="calendar-container"></div>
+        <div id="planning-detail" aria-live="polite"></div>
     </div>
 
     <!-- 2. BLOCAGE MANUEL DE DATES -->

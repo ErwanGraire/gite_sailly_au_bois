@@ -104,7 +104,9 @@ window.genererGrilleTarifsHTML = genererGrilleTarifsHTML;
 
 function getLogementSelectionne() {
   const select = document.getElementById('booking-logement') || document.getElementById('admin-filter-logement');
-  return select ? select.value : "Domaine complet (5 logements)";
+  if (select) return select.value;
+  // Premier rendu admin : le filtre n'existe pas encore, sa valeur par défaut est la vue globale
+  return document.querySelector('.admin-container') ? "Vue Globale" : "Domaine complet (5 logements)";
 }
 
 function genererCalendrier() {
@@ -168,7 +170,7 @@ function genererCalendrier() {
         <label style="font-weight: 700; margin-right: 8px;">Filtrer le planning :</label>
         <select id="admin-filter-logement" onchange="genererCalendrier()" style="padding: 6px 12px; border-radius: 8px; border: 1px solid #ccc;">
           <option value="Vue Globale">Vue d'ensemble (Toutes réservations)</option>
-          <option value="Domaine complet (5 logements)">Domaine complet</option>
+          <option value="Domaine complet (5 logements)" ${logementActif.includes("Domaine complet") ? 'selected' : ''}>Domaine complet</option>
           ${LISTE_LOGEMENTS.map(l => `<option value="${l}" ${logementActif === l ? 'selected' : ''}>${l}</option>`).join('')}
         </select>
       </div>
@@ -188,6 +190,9 @@ function genererCalendrier() {
         <div class="legend-item"><span class="legend-color legend-dispo"></span> Disponible</div>
         ${isAdmin ? '<div class="legend-item"><span class="legend-color legend-pending"></span> En attente validation</div>' : ''}
         <div class="legend-item"><span class="legend-color legend-booked"></span> Indisponible / Réservé</div>
+        ${isAdmin ? `<div class="legend-item"><span class="legend-color bandeau-confirmee"></span> Séjour validé</div>
+        <div class="legend-item"><span class="legend-color bandeau-attente"></span> Séjour à traiter</div>
+        <div class="legend-item"><span class="legend-color bandeau-bloque"></span> Blocage hôte</div>` : ''}
         ${!isAdmin ? '<div class="legend-item"><span class="legend-color legend-selected"></span> Votre sélection</div>' : ''}
       </div>
     </div>
@@ -292,6 +297,11 @@ function genererCalendrier() {
     }
 
     grid.appendChild(dayEl);
+  }
+
+  // Bandeaux nominatifs : définis dans admin.js, jamais chargés côté client
+  if (isAdmin && typeof window.afficherBandeauxPlanning === 'function') {
+    window.afficherBandeauxPlanning(grid, logementActif);
   }
 }
 
