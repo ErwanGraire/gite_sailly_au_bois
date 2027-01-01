@@ -4,7 +4,7 @@ rules_version = '2';
 // À copier-coller dans : Console Firebase > Firestore Database > Règles > Publier
 //
 // Collections :
-//   users/{uid}             profil client (nom, téléphone, rôle). role == "admin" => propriétaire
+//   users/{uid}             profil client (nom, téléphone, rôle). role == "admin" ET e-mail vérifié => propriétaire
 //   reservations/{id}       demande complète (nom, e-mail, téléphone, prix, paiement) : PRIVÉE
 //   disponibilites/{id}     copie publique sans données personnelles (logement, dates, statut)
 //                           même identifiant que la réservation correspondante
@@ -17,8 +17,13 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function emailVerifie() {
+      return estConnecte() && request.auth.token.email_verified == true;
+    }
+
+    // Trois conditions cumulées : connecté, e-mail vérifié ET rôle admin explicite.
     function estAdmin() {
-      return estConnecte()
+      return emailVerifie()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
@@ -80,8 +85,7 @@ service cloud.firestore {
       // Le client voit ses propres demandes (requête where email == son e-mail), l'admin voit tout.
       // E-mail vérifié obligatoire : sinon n'importe qui pourrait s'inscrire avec l'adresse d'un autre.
       allow read: if estAdmin()
-        || (estConnecte()
-            && request.auth.token.email_verified == true
+        || (emailVerifie()
             && resource.data.email == emailConnecte());
 
       // Admin : blocages manuels uniquement (jamais de champ "paiement")

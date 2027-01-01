@@ -11,7 +11,10 @@
 
     <style>
         body { background-color: #f8fafc; }
-        .admin-container { margin-top: 90px; padding-bottom: 60px; }
+        .admin-container { margin-top: 90px; padding-bottom: 140px; }
+        /* Badge « Powered by Netlify » (fixe, en bas à droite) : les boutons amenés à l'écran
+           par défilement ou au clavier s'arrêtent au-dessus de lui */
+        html { scroll-padding-bottom: 100px; }
         .admin-section { 
             background: white; 
             border-radius: 16px; 
@@ -68,7 +71,7 @@
         }
 
         .tab-btn.active .count {
-            background: rgba(255,255,255,0.25);
+            background: rgba(0,0,0,0.2);
             color: white;
         }
 

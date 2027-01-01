@@ -177,6 +177,7 @@ Il n'existe aucun identifiant dans le code. Pour donner l'accès propriétaire :
 
 1. Créer le compte (inscription sur le site ou Firebase > Authentication).
 2. Dans Firestore, document `users/{uid}` de ce compte, définir `role` = `"admin"` (à la main dans la console).
+3. Vérifier l'adresse e-mail de ce compte (« Mon compte » > « Recevoir le lien de validation ») : sans cela, l'accès est refusé.
 
-`admin.html` vérifie la session Firebase et ce rôle ; les règles Firestore refusent toute opération
+`admin.html` et les fonctions Netlify vérifient la session Firebase, l'e-mail vérifié et ce rôle ; les règles Firestore refusent toute opération
 d'administration aux autres comptes. Le bouton « Quitter » appelle `signOut`.

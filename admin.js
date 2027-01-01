@@ -14,7 +14,7 @@ import {
     writeBatch
 } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 
-// L'accès admin repose UNIQUEMENT sur Firebase Auth + users/{uid}.role === "admin".
+// L'accès admin exige Firebase Auth + e-mail vérifié + users/{uid}.role === "admin".
 // Aucune donnée d'identification n'est stockée dans le code. La vraie protection est
 // assurée côté serveur par les règles Firestore (voir firestore.rules).
 const COLLECTION_DISPONIBILITES = 'disponibilites';
@@ -166,10 +166,33 @@ function lireReservationsAdmin() {
 }
 
 // 1. GESTION DE SESSION (Firebase Auth + rôle Firestore, rien en localStorage)
-async function estCompteAdmin(user) {
-    if (!user) return false;
+// Renvoie 'admin', 'non-verifie' (rôle admin mais e-mail non vérifié) ou 'refuse'.
+async function statutCompteAdmin(user) {
+    if (!user) return 'refuse';
     const userSnap = await getDoc(doc(db, 'users', user.uid));
-    return userSnap.exists() && userSnap.data().role === 'admin';
+    if (!userSnap.exists() || userSnap.data().role !== 'admin') return 'refuse';
+    if (!user.emailVerified) {
+        await user.reload();
+        if (!user.emailVerified) return 'non-verifie';
+    }
+    // Les règles Firestore et les fonctions Netlify lisent email_verified dans le JETON
+    const jeton = await user.getIdTokenResult();
+    if (jeton.claims.email_verified !== true) await user.getIdToken(true);
+    return 'admin';
+}
+
+function afficherErreurAdmin(message, lienVerification = false) {
+    const errorMsg = document.getElementById('admin-error');
+    if (!errorMsg) return;
+    errorMsg.textContent = message;
+    if (lienVerification) {
+        const lien = document.createElement('a');
+        lien.href = 'mon-compte.html';
+        lien.textContent = 'Recevoir le lien depuis Mon compte';
+        lien.style.cssText = 'display:block; margin-top:6px; color:inherit; font-weight:700;';
+        errorMsg.append(lien);
+    }
+    errorMsg.style.display = 'block';
 }
 
 function afficherOverlayConnexion(visible) {
@@ -202,7 +225,8 @@ function verifierSessionAdmin() {
             return;
         }
         try {
-            if (await estCompteAdmin(user)) {
+            const statut = await statutCompteAdmin(user);
+            if (statut === 'admin') {
                 if (!sessionAdminValidee) {
                     sessionAdminValidee = true;
                     afficherOverlayConnexion(false);
@@ -212,10 +236,15 @@ function verifierSessionAdmin() {
                 sessionAdminValidee = false;
                 viderTableauxAdmin();
                 afficherOverlayConnexion(true);
+                // Session conservée : elle permet de demander le lien depuis « Mon compte »
+                if (statut === 'non-verifie') {
+                    afficherErreurAdmin("Accès refusé : l'adresse e-mail de ce compte n'est pas vérifiée.", true);
+                }
             }
         } catch (error) {
             console.error('Impossible de vérifier le rôle administrateur :', error);
             sessionAdminValidee = false;
+            viderTableauxAdmin();
             afficherOverlayConnexion(true);
         }
     });
@@ -244,12 +273,12 @@ async function tentativeConnexionAdmin() {
     }
 
     try {
-        if (!await estCompteAdmin(userCredential.user)) {
+        if (await statutCompteAdmin(userCredential.user) === 'refuse') {
             await signOut(auth);
-            errorMsg.textContent = "Accès refusé : ce compte n'est pas administrateur.";
-            errorMsg.style.display = 'block';
+            afficherErreurAdmin("Accès refusé : ce compte n'est pas administrateur.");
         }
-        // Si le compte est admin, onAuthStateChanged masque l'overlay et charge les données.
+        // Si le compte est admin, onAuthStateChanged masque l'overlay et charge les données
+        // (ou affiche le message « e-mail non vérifié »).
     } catch (error) {
         console.error('Impossible de vérifier le rôle administrateur :', error);
         await signOut(auth).catch(() => {});

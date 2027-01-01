@@ -158,7 +158,9 @@ if (formConnexion) {
             const role = userSnapshot.exists() ? userSnapshot.data().role : null;
             afficherMessage('✅ Connexion réussie ! Redirection...', 'success');
             setTimeout(() => {
-                window.location.href = role === 'admin' ? 'admin.html' : 'mon-compte.html';
+                // Admin non vérifié : « Mon compte » propose l'envoi du lien de vérification
+                const accesAdmin = role === 'admin' && userCredential.user.emailVerified;
+                window.location.href = accesAdmin ? 'admin.html' : 'mon-compte.html';
             }, 1000);
         } catch (error) {
             afficherMessage(messageErreurFirebase(error), 'error');

@@ -30,7 +30,7 @@
 }
 
 .info-group { margin-bottom: 25px; text-align: left; }
-.info-group label { display: block; font-size: 0.75rem; color: #999; font-weight: 700; letter-spacing: 1px; }
+.info-group label { display: block; font-size: 0.75rem; color: var(--muted); font-weight: 700; letter-spacing: 1px; }
 .info-group p { font-size: 1.1rem; color: var(--dark); font-weight: 600; margin-top: 5px; }
 
 .btn-logout {
@@ -95,7 +95,7 @@
 }
 
 .btn-small-link {
-    background: none; border: none; color: #888; text-decoration: underline; cursor: pointer; font-size: 0.8rem;
+    background: none; border: none; color: var(--muted); text-decoration: underline; cursor: pointer; font-size: 0.8rem;
 }
 .btn-small-link:hover { color: #c33; }
 

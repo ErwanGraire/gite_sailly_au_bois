@@ -13,7 +13,7 @@ async function synchroniserJetonVerification(utilisateur) {
 
 // Demande d'annulation : envoyée au propriétaire (fonction demander-annulation), qui la traite
 // et rembourse le cas échéant (CGV art. 7). Règle de délai partagée : tarifs.js.
-const STYLE_MENTION = 'color: #94a3b8; font-size: 0.8rem; font-style: italic;';
+const STYLE_MENTION = 'color: #5b6066; font-size: 0.8rem; font-style: italic;';
 
 function dateFr(dateISO) {
     const [a, m, j] = String(dateISO).split('-');
@@ -251,7 +251,7 @@ async function chargerProfilEtReservations() {
 
     if (listeAffichee.length === 0) {
         conteneurListe.innerHTML = `
-            <div style="text-align:center; padding: 40px 20px; color: #94a3b8; background: white; border-radius: 12px; border: 1px dashed #cbd5e1;">
+            <div style="text-align:center; padding: 40px 20px; color: #5b6066; background: white; border-radius: 12px; border: 1px dashed #cbd5e1;">
                 <p style="margin: 0; font-size: 0.95rem;">Aucune réservation dans cette catégorie.</p>
             </div>
         `;
@@ -282,10 +282,10 @@ async function chargerProfilEtReservations() {
             boutonAction = idValide ? zoneAnnulationClient(res, reservationIdPourClic, aujourdhui) : '';
         } else if (estAnnulee) {
             badgeHtml = `<span class="badge badge-annule">● Annulée</span>`;
-            boutonAction = `<span style="color: #94a3b8; font-size: 0.8rem; font-style: italic;">Dossier clos</span>`;
+            boutonAction = `<span style="color: #5b6066; font-size: 0.8rem; font-style: italic;">Dossier clos</span>`;
         } else if (res.statut === 'attente-paiement') {
             badgeHtml = `<span class="badge badge-attente">● Paiement non finalisé</span>`;
-            boutonAction = `<span style="color: #94a3b8; font-size: 0.8rem; font-style: italic;">Sans paiement sous 30 min, la demande est retirée automatiquement.</span>`;
+            boutonAction = `<span style="color: #5b6066; font-size: 0.8rem; font-style: italic;">Sans paiement sous 30 min, la demande est retirée automatiquement.</span>`;
         } else {
             badgeHtml = `<span class="badge badge-attente">● En attente de validation</span>`;
             boutonAction = idValide ? zoneAnnulationClient(res, reservationIdPourClic, aujourdhui) : '';

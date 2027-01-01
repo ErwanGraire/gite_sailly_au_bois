@@ -72,8 +72,12 @@ async function utilisateurDepuisRequete(event) {
   }
 }
 
+// Mêmes conditions que estAdmin() dans firestore.rules : e-mail vérifié ET rôle admin
 async function exigerAdmin(event) {
   const utilisateur = await utilisateurDepuisRequete(event);
+  if (utilisateur.email_verified !== true) {
+    throw new ErreurClient(403, 'Adresse e-mail non vérifiée : accès administrateur refusé.');
+  }
   const profil = await firebase().db.collection('users').doc(utilisateur.uid).get();
   if (!profil.exists || profil.data().role !== 'admin') {
     throw new ErreurClient(403, 'Accès réservé à l’administrateur.');

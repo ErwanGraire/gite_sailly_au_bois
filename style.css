@@ -1,5 +1,5 @@
 :root {
-    --primary: #6a7f4e; /* Vert forêt chaleureux */
+    --primary: #56683e; /* Vert forêt chaleureux */
     --secondary: #fdfdfb; /* Blanc cassé */
     --accent: #c9aa89;
     --dark: #2c3e50;
@@ -622,7 +622,7 @@ footer {
     text-align: center;
     padding: 50px 20px;
     font-size: 0.9rem;
-    color: #888;
+    color: #5b6066;
     background: var(--light-gray);
     border-top: 1px solid #e0e0e0;
 }
@@ -1175,7 +1175,7 @@ footer {
 
 .btn-cookie-refuse {
     background: #f1f5f9;
-    color: #64748b;
+    color: #475569;
 }
 
 .btn-cookie-refuse:hover {
@@ -1331,18 +1331,18 @@ footer {
    ========================================================================== */
 :root {
     /* Identité conservée : vert sauge + anthracite, teintes pierre / lin */
-    --primary: #6a7f4e;
-    --primary-dark: #56683e;
+    --primary: #56683e;
+    --primary-dark: #445332;
     --primary-soft: #eef2e8;
     --primary-ring: rgba(106, 127, 78, 0.18);
     --secondary: #faf8f4;          /* lin */
     --light-gray: #f3efe8;         /* pierre claire */
     --stone: #ebe5db;              /* pierre */
     --accent: #b08d67;             /* bois clair (décor) */
-    --accent-text: #8a6a47;        /* bois foncé : texte lisible sur lin (contraste ≥ 4,5:1) */
+    --accent-text: #7a5c3c;        /* bois foncé : texte lisible sur lin (contraste ≥ 4,5:1) */
     --dark: #2f3439;               /* anthracite */
     --text: #3d4248;
-    --muted: #6f747a;
+    --muted: #5b6066;
     --line: rgba(0, 0, 0, 0.06);
     --line-strong: rgba(0, 0, 0, 0.1);
     --surface: #ffffff;

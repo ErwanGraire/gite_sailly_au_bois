@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /mon-compte
+
+Sitemap: https://une-etape-a-sailly-au-bois.netlify.app/sitemap.xml
