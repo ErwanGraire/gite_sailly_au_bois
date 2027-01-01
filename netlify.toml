@@ -1,17 +1,25 @@
-# Site statique publié depuis la racine + fonctions serveur pour Stripe.
+# Site statique publié depuis dist/ + fonctions serveur pour Stripe.
+# dist/ est construit à chaque déploiement et ne contient que les fichiers publics du site.
 [build]
-  publish = "."
+  command = "node scripts/construire-site.mjs"
+  publish = "dist"
   functions = "netlify/functions"
 
 [build.environment]
   NODE_VERSION = "20"
+
+# « netlify dev » sert directement la racine : pas de build à relancer à chaque modification
+[dev]
+  framework = "#static"
+  publish = "."
 
 [functions]
   node_bundler = "esbuild"
   # tarifs.js est partagé avec le navigateur : il est inclus dans chaque fonction
   included_files = ["tarifs.js"]
 
-# Ne jamais servir le code serveur, la config ou les dépendances comme fichiers statiques
+# Seconde barrière : ces fichiers ne sont déjà pas dans dist/. Ne pas compter sur ces règles
+# seules, elles respectent la casse alors que Netlify sert aussi /Package.json ou /readme.md.
 [[redirects]]
   from = "/netlify/*"
   to = "/404.html"
@@ -26,6 +34,24 @@
 
 [[redirects]]
   from = "/package*"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/README.md"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/CLAUDE.md"
+  to = "/404.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/firestore.rules"
   to = "/404.html"
   status = 404
   force = true

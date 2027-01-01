@@ -1424,7 +1424,7 @@ a { transition: color 0.2s var(--ease); }
     transform: scaleX(1);
 }
 
-.nav-links a:focus-visible,
+.nav-links a:not(.btn):focus-visible,
 .logo:focus-visible {
     outline: 2px solid var(--primary);
     outline-offset: 4px;
@@ -1521,6 +1521,13 @@ a { transition: color 0.2s var(--ease); }
 
 .btn-nav, .btn-hero {
     background: var(--primary);
+    color: #fff;
+}
+
+/* Dans le menu, « .nav-links a » (et son :hover) imposait un texte sombre sur le fond vert */
+.nav-links a.btn-nav,
+.nav-links a.btn-nav:hover,
+.nav-links a.btn-nav:focus-visible {
     color: #fff;
 }
 

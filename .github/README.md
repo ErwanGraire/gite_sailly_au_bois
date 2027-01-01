@@ -18,18 +18,18 @@ Navigateur ──► Netlify (fichiers statiques)
 ```
 
 La sécurité ne repose pas sur le code du navigateur :
-- les **règles Firestore** ([firestore.rules](firestore.rules)) interdisent aux clients de créer
+- les **règles Firestore** ([firestore.rules](../.firestore/firestore.rules)) interdisent aux clients de créer
   une réservation ou de toucher au champ `paiement` ;
-- le **prix et l'acompte sont recalculés par le serveur** à partir de [tarifs.js](tarifs.js) ;
+- le **prix et l'acompte sont recalculés par le serveur** à partir de [tarifs.js](../tarifs.js) ;
 - les clés secrètes (Stripe, compte de service Firebase, clé privée EmailJS) ne sont que dans les
   variables d'environnement Netlify.
 
 ## Paiement (Stripe)
 
 Le client paie en ligne un **acompte de 30 %** (solde sur place). Débit immédiat ; remboursement
-intégral si le propriétaire refuse. Pas d'annulation automatique par le client (voir [cgv.html](cgv.html)) :
+intégral si le propriétaire refuse. Pas d'annulation automatique par le client (voir [cgv.html](../cgv.html)) :
 depuis `mon-compte.html`, il envoie une **demande d'annulation** (fonction `demander-annulation`) que le
-propriétaire traite dans `admin.html`. Règle unique `politiqueAnnulationClient` dans [tarifs.js](tarifs.js),
+propriétaire traite dans `admin.html`. Règle unique `politiqueAnnulationClient` dans [tarifs.js](../tarifs.js),
 appliquée à l'affichage et vérifiée côté serveur (jours calendaires Europe/Paris) :
 - plus de demande possible dès le jour d'arrivée (séjour en cours ou terminé) ;
 - **Domaine complet** : demande possible jusqu'à J-7 inclus avant l'arrivée ;
@@ -74,8 +74,9 @@ gite_sailly_au_bois/
 ├── cookies.js            Bandeau cookies
 │
 ├── style.css, mon-compte.css
-├── firestore.rules       Règles de sécurité Firestore (à publier dans la console Firebase)
+├── .firestore/firestore.rules   Règles de sécurité Firestore (à publier dans la console Firebase)
 ├── netlify.toml, package.json
+├── scripts/construire-site.mjs   Construit dist/, seul dossier publié (liste blanche)
 ├── netlify/functions/    creer-paiement, stripe-webhook, rembourser-reservation, notifier-client, envoyer-contact, demander-annulation
 ├── netlify/lib/commun.js Firebase Admin, Stripe, vérification du jeton, envoi EmailJS serveur
 ├── netlify/lib/emails.js Contenu de tous les e-mails EmailJS (objets, textes, récapitulatif, signature)
@@ -102,7 +103,7 @@ Chaque écriture touchant une réservation met à jour les deux collections dans
 
 ## Tarifs
 
-Tous les prix sont définis une seule fois dans `TARIFS_LOGEMENTS` ([tarifs.js](tarifs.js)).
+Tous les prix sont définis une seule fois dans `TARIFS_LOGEMENTS` ([tarifs.js](../tarifs.js)).
 Ce fichier est chargé par le navigateur (grilles, estimation) **et** par les fonctions Netlify
 (montant réellement encaissé). Acompte : `TAUX_ACOMPTE = 0.30`, calculé en centimes.
 
@@ -125,12 +126,12 @@ plus aucun envoi depuis un navigateur.
 | `template_dy98wud` | Propriétaire (adresse fixée dans le template) : nouvelle demande payée, demande d'annulation, message de contact | `type_notification`, `nom_contact`, `email_contact`, `tel_contact`, `contenu_details` |
 | `template_8ng5jpb` | Client (`{{email_destinataire}}`) : demande reçue, séjour confirmé, refus / annulation, accusé de demande d'annulation | `email_destinataire`, `sujet`, `to_name`, `message_intro`, `details_complementaires`, `action_button_text`, `action_link`, `message_outro` |
 
-Tous les textes sont construits dans [netlify/lib/emails.js](netlify/lib/emails.js) avec des retours à la ligne :
+Tous les textes sont construits dans [netlify/lib/emails.js](../netlify/lib/emails.js) avec des retours à la ligne :
 dans les deux modèles, afficher `message_intro`, `details_complementaires`, `message_outro` et `contenu_details`
 dans un bloc `<div style="white-space: pre-line">…</div>`. La signature du gîte est incluse dans `message_outro`.
 
 E-mails de compte (vérification d'adresse, mot de passe oublié) : envoyés par Firebase Auth en français
-(`auth.languageCode = 'fr'`, [firebase-config.js](firebase-config.js)) ; modèles à personnaliser dans
+(`auth.languageCode = 'fr'`, [firebase-config.js](../firebase-config.js)) ; modèles à personnaliser dans
 Authentication > Templates.
 
 ## Informations pratiques affichées
@@ -152,9 +153,10 @@ local (jamais commité) contenant les variables ci-dessous, en clés Stripe **de
 
 ## Déploiement Netlify
 
-1. Publier le contenu de [firestore.rules](firestore.rules) dans la console Firebase
+1. Publier le contenu de [firestore.rules](../.firestore/firestore.rules) dans la console Firebase
    (Firestore Database > Règles > Publier).
-2. Déployer sur Netlify : la configuration est dans [netlify.toml](netlify.toml) (publication de la racine,
+2. Déployer sur Netlify : la configuration est dans [netlify.toml](../netlify.toml) (publication de `dist/`,
+   construit par [scripts/construire-site.mjs](../scripts/construire-site.mjs) avec les seuls fichiers publics,
    fonctions dans `netlify/functions`, dépendances installées depuis `package.json`).
 3. Variables d'environnement Netlify (Site configuration > Environment variables) :
 
