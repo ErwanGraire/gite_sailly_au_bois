@@ -20,6 +20,12 @@ function dateFr(dateISO) {
     return `${j}/${m}/${a}`;
 }
 
+// Départ strictement avant aujourd'hui : un départ le jour même n'est pas encore passé.
+// Une date absente ou invalide laisse la réservation dans l'onglet de son statut.
+function sejourPasse(res, aujourdhui) {
+    return estDateISOValide(res.dateDepart) && res.dateDepart < aujourdhui;
+}
+
 // Zone "annulation" d'une carte séjour : bouton, ou mention expliquant pourquoi il est absent.
 // Rendu uniquement : le serveur applique la même règle et refuse toute demande hors délai.
 function zoneAnnulationClient(res, reservationIdPourClic, aujourdhui) {
@@ -229,9 +235,11 @@ async function chargerProfilEtReservations() {
     mesReservations.sort((a, b) => new Date(a.dateArrivee) - new Date(b.dateArrivee));
 
     // Comptage des onglets
-    const tabValidees = mesReservations.filter(r => r.statut === 'confirmee');
-    const tabAttente = mesReservations.filter(r => r.statut === 'en-attente' || r.statut === 'attente-paiement');
-    const tabHistorique = mesReservations.filter(r => r.statut === 'annulee');
+    const aujourdhui = window.dateDuJourParis();
+    const estPassee = r => sejourPasse(r, aujourdhui);
+    const tabValidees = mesReservations.filter(r => r.statut === 'confirmee' && !estPassee(r));
+    const tabAttente = mesReservations.filter(r => (r.statut === 'en-attente' || r.statut === 'attente-paiement') && !estPassee(r));
+    const tabHistorique = mesReservations.filter(r => r.statut === 'annulee' || estPassee(r));
 
     const cVal = document.getElementById('client-count-validees');
     const cAtt = document.getElementById('client-count-attente');
@@ -258,7 +266,6 @@ async function chargerProfilEtReservations() {
         return;
     }
 
-    const aujourdhui = window.dateDuJourParis();
     conteneurListe.innerHTML = listeAffichee.map(res => {
         const reservationId = typeof res.id === 'string' ? res.id : '';
         const reservationIdPourClic = echapperHTML(
@@ -304,7 +311,7 @@ async function chargerProfilEtReservations() {
             <div class="card-sejour">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
                     <div>
-                        <span style="font-weight: 700; color: #2f855a; background: #eaf3ea; padding: 4px 10px; border-radius: 16px; font-size: 0.8rem; display: inline-block; margin-bottom: 6px;">
+                        <span style="font-weight: 700; color: #3e4d2c; background: #eaf3ea; padding: 4px 10px; border-radius: 16px; font-size: 0.8rem; display: inline-block; margin-bottom: 6px;">
                             ${logement}
                         </span>
                         <h4 style="margin: 0; font-family: var(--serif); font-size: 1.1rem; color: #1e293b;">
